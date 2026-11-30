@@ -1,6 +1,6 @@
 // Service worker: makes the home-screen app load instantly and work offline.
 // BUMP VERSION ON EVERY RELEASE so phones pick up the new files.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `lastlight-${VERSION}`;
 
 const CORE = [

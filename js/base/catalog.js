@@ -23,12 +23,18 @@ export const CATEGORIES = [
 
 export const ITEMS = [
   // ---------- Defense ----------
-  { id: 'fence_wood',      name: 'Wood Fence',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/fence', s: 2 }] },
-  { id: 'fence_fortified', name: 'Fortified Fence', cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/fence-fortified', s: 2 }] },
-  { id: 'gate_wood',       name: 'Fence Gate',      cat: 'defense', size: [1, 1], parts: [{ m: 'survival/fence-doorway', s: 2 }] },
-  { id: 'wall_metal',      name: 'Metal Wall',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/metal-panel-screws', s: 2 }] },
-  { id: 'wall_stone',      name: 'Stone Wall',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'graveyard/stone-wall', s: 1 }] },
-  { id: 'fence_iron',      name: 'Iron Fence',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'graveyard/iron-fence', s: 1 }] },
+  { id: 'fence_wood',      name: 'Wood Fence',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/fence', s: 2 }],
+    wall: { post: [{ box: [0.15, 1.08, 0.15], color: '#b5603c' }] } },
+  { id: 'fence_fortified', name: 'Fortified Fence', cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/fence-fortified', s: 2 }],
+    wall: { post: [{ box: [0.2, 1.12, 0.2], color: '#a8573a' }] } },
+  { id: 'gate_wood',       name: 'Fence Gate',      cat: 'defense', size: [1, 1], parts: [{ m: 'survival/fence-doorway', s: 2 }],
+    wall: { gate: true } },
+  { id: 'wall_metal',      name: 'Metal Wall',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/metal-panel-screws', s: 2 }],
+    wall: { post: [{ box: [0.18, 1.06, 0.18], color: '#6f7590' }] } },
+  { id: 'wall_stone',      name: 'Stone Wall',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'graveyard/stone-wall', s: 1 }],
+    wall: { post: [{ m: 'graveyard/border-pillar', s: 1.35 }] } },
+  { id: 'fence_iron',      name: 'Iron Fence',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'graveyard/iron-fence', s: 1 }],
+    wall: { post: [{ m: 'graveyard/pillar-small', s: 1.25 }] } },
   { id: 'watchtower',      name: 'Watchtower',      cat: 'defense', size: [1, 1], parts: [
       { m: 'survival/structure-floor', s: 2 },
       { m: 'survival/structure', s: 2, p: [0, 1.08, 0] },

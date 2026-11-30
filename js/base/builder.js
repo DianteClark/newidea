@@ -138,18 +138,23 @@ export class Builder {
     if (!targets.length) { this.ui.toast("Can't place there"); return; }
 
     if (p.source === 'move') {
-      const rec = this.world.remove(p.moveUid);
+      const rec = { ...this.world.remove(p.moveUid) };
       const t = targets[0];
       this.world.add(rec.id, t.x, t.z, t.r, rec.uid);
       const mesh = this.base.meshes.get(rec.uid);
       this.base.positionMesh(mesh, rec.id, t.x, t.z, t.r);
       mesh.visible = true;
-      this.bump(mesh);
+      this.base.refreshWalls([[rec.x, rec.z], [t.x, t.z]]);
+      this.bump(this.base.meshes.get(rec.uid));
     } else {
+      const added = [];
       for (const t of targets) {
         const rec = this.world.add(p.id, t.x, t.z, t.r);
-        this.bump(this.base.spawnMesh(rec));
+        added.push(rec);
+        this.base.spawnMesh(rec);
       }
+      this.base.refreshWalls(added.map((r) => [r.x, r.z]));
+      for (const rec of added) this.bump(this.base.meshes.get(rec.uid));
       if (p.source === 'storage') {
         this.base.storage[p.id] -= targets.length;
         if (this.base.storage[p.id] <= 0) delete this.base.storage[p.id];
@@ -229,9 +234,9 @@ export class Builder {
       if (this.world.canPlace(rec.id, rec.x, rec.z, r, rec.uid)) {
         this.world.remove(rec.uid);
         this.world.add(rec.id, rec.x, rec.z, r, rec.uid);
-        const mesh = this.base.meshes.get(rec.uid);
-        this.base.positionMesh(mesh, rec.id, rec.x, rec.z, r);
-        this.bump(mesh);
+        if (ITEM_BY_ID[rec.id].wall) this.base.refreshWalls([[rec.x, rec.z]]);
+        else this.base.positionMesh(this.base.meshes.get(rec.uid), rec.id, rec.x, rec.z, r);
+        this.bump(this.base.meshes.get(rec.uid));
         this.base.save();
         this.renderSelect();
         return;
@@ -252,6 +257,7 @@ export class Builder {
     if (!rec) return;
     this.world.remove(rec.uid);
     this.base.removeMesh(rec.uid);
+    this.base.refreshWalls([[rec.x, rec.z]]);
     this.base.storage[rec.id] = (this.base.storage[rec.id] ?? 0) + 1;
     this.base.save();
     this.ui.toast(`${ITEM_BY_ID[rec.id].name} put in storage`);

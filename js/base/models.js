@@ -41,8 +41,12 @@ function boxMaterial(color) {
 
 // Build the visual for a catalog item. Origin = centre of footprint at ground level.
 export function buildItemMesh(item) {
+  return buildParts(item.parts);
+}
+
+function buildParts(parts) {
   const group = new THREE.Group();
-  for (const part of item.parts) {
+  for (const part of parts) {
     let obj;
     if (part.box) {
       const [w, h, d] = part.box;
@@ -90,4 +94,38 @@ export function makeGhost(mesh) {
     o.material = Array.isArray(o.material) ? out : out[0];
   });
   return ghost;
+}
+
+// Walls connect to neighbours. conn = { e, w, n, s } (e = +x, s = +z).
+// Straight runs use the full model; corners, T-junctions and crossings use a
+// corner post plus a half-length arm toward each connected neighbour.
+const DIR_ANGLE = { e: 0, s: -Math.PI / 2, w: Math.PI, n: Math.PI / 2 };
+
+export function buildWallMesh(item, conn, r) {
+  const { e, w, n, s } = conn;
+  const alongX = e || w, alongZ = n || s;
+  const group = new THREE.Group();
+
+  if (item.wall.gate || (!alongX && !alongZ) || (alongX !== alongZ)) {
+    const straight = buildParts(item.parts);
+    // Orient to neighbours; isolated pieces keep the player's rotation
+    if (alongX && !alongZ) straight.rotation.y = 0;
+    else if (alongZ && !alongX) straight.rotation.y = -Math.PI / 2;
+    else straight.rotation.y = -r * Math.PI / 2;
+    group.add(straight);
+    return group;
+  }
+
+  group.add(buildParts(item.wall.post));
+  for (const dir of ['e', 'w', 'n', 's']) {
+    if (!conn[dir]) continue;
+    const holder = new THREE.Group();
+    holder.rotation.y = DIR_ANGLE[dir];
+    const arm = buildParts(item.parts);
+    arm.scale.x = 0.5;
+    arm.position.x = 0.25;
+    holder.add(arm);
+    group.add(holder);
+  }
+  return group;
 }
