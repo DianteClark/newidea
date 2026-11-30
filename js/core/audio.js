@@ -1,47 +1,60 @@
-// Sound effects via Web Audio. Phones only allow audio after a touch, so the
-// context is unlocked on the first tap anywhere.
+// Sound: sample effects + a synthesized car engine. Phones only allow audio
+// after a touch, so everything unlocks on the first tap.
 import { Save } from './save.js';
 
-const NAMES = ['swap', 'match', 'match2', 'land', 'invalid', 'special', 'rocket', 'blast', 'boom', 'flare',
-  'crate', 'zombie', 'wire', 'goo', 'rescue', 'click', 'shuffle', 'goal', 'combo', 'win', 'lose', 'star', 'board'];
+const NAMES = ['click', 'crash', 'crash2', 'bump', 'hit', 'coin', 'door', 'doorclose', 'step1', 'step2', 'step3', 'win', 'lose'];
 
 let ctx = null, master = null;
 const buffers = {};
 const lastPlayed = {};
 let muted = Save.get('muted', false);
+let engine = null;
 
 async function load() {
   await Promise.all(NAMES.map(async (n) => {
     try {
       const data = await (await fetch(`assets/audio/${n}.mp3`)).arrayBuffer();
       buffers[n] = await new Promise((res, rej) => ctx.decodeAudioData(data, res, rej));
-    } catch (_) { /* missing sound is fine */ }
+    } catch (_) { /* a missing sound is fine */ }
   }));
 }
 
 function unlock() {
-  try { unlockInner(); } catch (_) {}
+  try {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.8;
+      master.connect(ctx.destination);
+      load();
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  } catch (_) {}
 }
-function unlockInner() {
-  if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.8;
-    master.connect(ctx.destination);
-    load();
-  }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-}
-['pointerdown', 'touchend'].forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
+['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
 document.addEventListener('visibilitychange', () => {
-  if (!ctx) return;
-  try { if (document.hidden) ctx.suspend(); else ctx.resume(); } catch (_) {}
+  try { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); } catch (_) {}
 });
 
+// Two detuned waves through a low-pass filter: a cheap, convincing engine hum.
+function makeEngine() {
+  const out = ctx.createGain();
+  out.gain.value = 0;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 500;
+  filter.Q.value = 4;
+  const oscA = ctx.createOscillator(); oscA.type = 'sawtooth';
+  const oscB = ctx.createOscillator(); oscB.type = 'square';
+  oscA.connect(filter); oscB.connect(filter);
+  filter.connect(out); out.connect(master);
+  oscA.start(); oscB.start();
+  return { out, filter, oscA, oscB };
+}
+
 export const Sfx = {
-  // rate > 1 = higher pitch (used to climb during cascades)
   play(name, { vol = 1, rate = 1, minGap = 35 } = {}) {
     try {
       if (!ctx || muted || !buffers[name] || ctx.state !== 'running') return;
@@ -59,6 +72,21 @@ export const Sfx = {
     } catch (_) { /* sound must never break the game */ }
   },
   later(ms, name, opts) { setTimeout(() => this.play(name, opts), Math.max(0, ms)); },
+
+  // on: engine running; speed 0..1; throttle 0..1
+  engine(on, speed = 0, throttle = 0) {
+    try {
+      if (!ctx || ctx.state !== 'running') return;
+      if (!engine) engine = makeEngine();
+      const t = ctx.currentTime;
+      const rpm = 0.25 + speed * 0.75 + throttle * 0.15;
+      engine.oscA.frequency.setTargetAtTime(38 + rpm * 95, t, 0.08);
+      engine.oscB.frequency.setTargetAtTime(38.4 + rpm * 96, t, 0.08);
+      engine.filter.frequency.setTargetAtTime(260 + rpm * 900 + throttle * 300, t, 0.1);
+      engine.out.gain.setTargetAtTime(on && !muted ? 0.05 + throttle * 0.05 + speed * 0.04 : 0, t, 0.12);
+    } catch (_) {}
+  },
+
   get muted() { return muted; },
   setMuted(m) {
     muted = m;

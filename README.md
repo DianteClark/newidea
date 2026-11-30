@@ -1,6 +1,6 @@
-# Last Light
+# Open City
 
-*(working title)* A zombie-survival base builder with match-3 scavenging. Mobile-first HTML5, built to be saved to your phone's home screen and played like a native app. See [DESIGN.md](DESIGN.md).
+*(working title)* A pocket open-world city sandbox in the spirit of the classic GTA games. Mobile-first HTML5, saved to your phone's home screen. See [DESIGN.md](DESIGN.md). The earlier zombie game lives on the `archive/zombie-v1` branch.
 
 **Play:** https://dianteclark.github.io/newidea/
 
@@ -12,39 +12,27 @@ Launched from the home screen it runs fullscreen, with no browser bars, and work
 
 ## Project layout
 ```
-index.html             entry point + UI overlay
+index.html             game page + HUD and touch controls
+stress.html            performance stress test (js/stress/)
 manifest.webmanifest   home-screen app metadata
 sw.js                  service worker (offline cache) — bump VERSION each release
-css/style.css          mobile lockdown + UI styles
-js/main.js             boot: load models, wire everything up
-js/core/save.js        local save data
-js/lib/three.bundle.js three.js r187 + GLTFLoader (bundled, offline)
-js/base/catalog.js     every placeable item: footprint, category, models
-js/base/world.js       grid data: placement rules, occupancy, save format
-js/base/view.js        renderer, isometric camera, lights
-js/base/terrain.js     ground, grid lines, surrounding forest
-js/base/models.js      GLB loading + building item meshes
-js/base/base.js        keeps the 3D scene in sync with the world data
-js/base/builder.js     placing, painting lines, selecting, moving, storing
-js/base/controls.js    touch gestures: pan, pinch, tap, drag
-js/base/ui.js          build sheet, action bars, toasts
-js/base/thumbs.js      auto-rendered item thumbnails
-js/puzzle/engine.js    match-3 rules (pure logic, also runs in Node)
-js/puzzle/renderer.js  board drawing, animations, swipe input
-js/puzzle/sprites.js   tile art rendered from the 3D models
-js/puzzle/puzzle.js    level flow: HUD, goals, hints, win/lose
-js/meta/progress.js    lives, resources, unlocked levels
-js/meta/map.js         mission map
-js/meta/modal.js       popups
-assets/levels/         level batches (JSON)
-tools/build_levels.py  level layouts (ASCII) -> JSON
-tools/bot.mjs          bot that plays every level to check difficulty
-assets/models/         Kenney 3D kits (survival, graveyard, town)
-assets/ui/icons/       Kenney UI icons
+css/style.css          layout and controls
+js/main.js             boot + main loop: streaming, enter/exit cars, camera, minimap, cash
+js/core/               save data, sound (incl. synthesized engine), tap helper
+js/lib/three.bundle.js three.js r187 + GLTFLoader + SkeletonUtils (bundled, offline)
+js/city/config.js      world scale + quality presets
+js/city/assets.js      model lists + loader
+js/city/world.js       city blocks as data, building collision, pickups
+js/city/gfx.js         renderer, lights, instanced city, shadow layer, blob shadows, culling
+js/city/cars.js        traffic AI, player driving physics, instanced car drawing
+js/city/people.js      player character + crowd (animated near, instanced far)
+js/city/input.js       joystick, look drag, hold buttons, keyboard
+assets/city/           Kenney City Kit (commercial, suburban, roads), Car Kit, Mini Characters
+assets/audio/          sound effects (MP3)
 ```
 
 ## Assets
-Source assets come from the Kenney All-in-1 pack (CC0) in the `Kenney` GitHub release. Only the files the game uses are copied into `assets/`.
+Assets come from the Kenney All-in-1 pack (CC0) in the `Kenney` GitHub release. Only the files the game uses are copied into `assets/`.
 
 ## Run locally
 ```

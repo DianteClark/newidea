@@ -1,7 +1,7 @@
 // Service worker: makes the home-screen app load instantly and work offline.
 // BUMP VERSION ON EVERY RELEASE so phones pick up the new files.
-const VERSION = 'v8';
-const CACHE = `lastlight-${VERSION}`;
+const VERSION = 'city-1';
+const CACHE = `opencity-${VERSION}`;
 
 const CORE = [
   './',
@@ -13,24 +13,13 @@ const CORE = [
   './js/core/audio.js',
   './js/core/tap.js',
   './js/lib/three.bundle.js',
-  './js/base/base.js',
-  './js/base/builder.js',
-  './js/base/thumbs.js',
-  './js/base/ui.js',
-  './js/meta/map.js',
-  './js/meta/modal.js',
-  './js/meta/progress.js',
-  './js/puzzle/engine.js',
-  './js/puzzle/puzzle.js',
-  './js/puzzle/renderer.js',
-  './js/puzzle/sprites.js',
-  './assets/levels/batch-01.json',
-  './js/base/catalog.js',
-  './js/base/controls.js',
-  './js/base/models.js',
-  './js/base/terrain.js',
-  './js/base/view.js',
-  './js/base/world.js',
+  './js/city/assets.js',
+  './js/city/cars.js',
+  './js/city/config.js',
+  './js/city/gfx.js',
+  './js/city/input.js',
+  './js/city/people.js',
+  './js/city/world.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

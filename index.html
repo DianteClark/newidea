@@ -3,115 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Last Light</title>
-  <meta name="description" content="Build your survivor camp. Scavenge. Survive the night.">
+  <title>Open City</title>
+  <meta name="description" content="A pocket open-world city sandbox.">
   <meta name="theme-color" content="#1b2230">
-
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Last Light">
+  <meta name="apple-mobile-web-app-title" content="Open City">
   <meta name="format-detection" content="telephone=no">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div id="app">
-    <canvas id="scene" aria-label="Your camp"></canvas>
+    <canvas id="scene"></canvas>
+    <div id="look-zone"></div>
 
-    <div id="ui">
-      <!-- Top bar -->
-      <div id="topbar">
-        <div class="top-left">
-          <div class="pill" id="day-pill">Day 1</div>
-          <div class="pill lives-pill" id="camp-lives"></div>
-        </div>
-        <div class="top-right">
-          <button class="round-btn" id="btn-rotate-cam" aria-label="Rotate view"><img src="assets/ui/icons/return.png" alt=""></button>
-        </div>
+    <div id="hud">
+      <div id="hud-left">
+        <div id="cash">$0</div>
+        <div id="hint"></div>
       </div>
-
-      <div id="res-bar"></div>
-
-      <!-- Idle bottom bar -->
-      <div id="bar-idle" class="bottom-bar">
-        <button class="main-btn" id="btn-storage"><img src="assets/ui/icons/open.png" alt=""><span>Storage</span></button>
-        <button class="main-btn primary" id="btn-build"><img src="assets/ui/icons/wrench.png" alt=""><span>Build</span></button>
-        <button class="main-btn" id="btn-scavenge"><img src="assets/ui/icons/target.png" alt=""><span>Scavenge</span></button>
-      </div>
-
-      <!-- Placement bar -->
-      <div id="bar-place" class="bottom-bar hidden">
-        <div class="bar-label" id="place-label"></div>
-        <div class="bar-row">
-          <button class="circle-btn danger" id="btn-place-cancel" aria-label="Cancel"><img src="assets/ui/icons/cross.png" alt=""></button>
-          <button class="circle-btn" id="btn-place-rotate" aria-label="Rotate"><img src="assets/ui/icons/return.png" alt=""></button>
-          <button class="circle-btn ok" id="btn-place-ok" aria-label="Place"><img src="assets/ui/icons/checkmark.png" alt=""></button>
-        </div>
-      </div>
-
-      <!-- Selected-item bar -->
-      <div id="bar-select" class="bottom-bar hidden">
-        <div class="bar-label" id="select-label"></div>
-        <div class="bar-row">
-          <button class="circle-btn" id="btn-sel-close" aria-label="Done"><img src="assets/ui/icons/cross.png" alt=""></button>
-          <button class="circle-btn" id="btn-sel-move" aria-label="Move"><svg viewBox="0 0 24 24"><path d="M12 2l3.5 3.5h-2.5v5h5v-2.5L21.5 12 18 15.5V13h-5v5h2.5L12 21.5 8.5 18H11v-5H6v2.5L2.5 12 6 8.5V11h5V6H8.5z" fill="#fff"/></svg></button>
-          <button class="circle-btn" id="btn-sel-rotate" aria-label="Rotate"><img src="assets/ui/icons/return.png" alt=""></button>
-          <button class="circle-btn" id="btn-sel-store" aria-label="Put in storage"><img src="assets/ui/icons/open.png" alt=""></button>
-        </div>
-      </div>
-
-      <!-- Build / storage sheet -->
-      <div id="sheet" class="hidden">
-        <div class="sheet-head">
-          <div id="sheet-tabs"></div>
-          <button class="round-btn small" id="btn-sheet-close" aria-label="Close"><img src="assets/ui/icons/cross.png" alt=""></button>
-        </div>
-        <div id="sheet-grid"></div>
-      </div>
-
-      <div id="toast" class="hidden"></div>
-    </div>
-
-    <!-- Mission map -->
-    <div id="screen-map" class="layer hidden">
-      <div id="map-scroll"><div id="map-path"></div></div>
-      <div class="map-top">
-        <button class="round-btn wide" id="btn-map-back"><img src="assets/ui/icons/home.png" alt=""><span>Camp</span></button>
-        <div class="pill lives-pill" id="map-lives"></div>
+      <div id="hud-right">
+        <canvas id="minimap" width="240" height="240"></canvas>
+        <button id="btn-settings" class="small-btn" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><path fill="#fff" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+        </button>
       </div>
     </div>
 
-    <!-- Puzzle -->
-    <div id="screen-puzzle" class="layer hidden">
-      <canvas id="board"></canvas>
-      <div id="pz-top">
-        <div class="pz-row">
-          <button class="round-btn small" id="btn-pz-quit" aria-label="Leave level"><img src="assets/ui/icons/cross.png" alt=""></button>
-          <div class="pz-title"><b id="pz-level"></b><small id="pz-board"></small></div>
-          <div class="pz-moves"><span id="pz-moves">0</span><small>moves</small></div>
-        </div>
-        <div id="pz-goals"></div>
+    <!-- left: floating joystick -->
+    <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+
+    <!-- right: buttons -->
+    <div id="buttons">
+      <div id="speedo"><b id="speed">0</b><small>km/h</small></div>
+      <button class="rbtn action" data-tap="action" id="btn-action">Enter</button>
+      <div class="foot-only">
+        <button class="rbtn" data-hold="run">Run</button>
+      </div>
+      <div class="car-only">
+        <button class="rbtn pedal brake" data-hold="brake">Brake</button>
+        <button class="rbtn pedal gas" data-hold="gas">Gas</button>
+        <button class="rbtn hand" data-hold="hand">Drift</button>
       </div>
     </div>
 
+    <div id="toast" class="hidden"></div>
     <div id="errbar" class="hidden"></div>
 
-    <div id="modal" class="hidden"><div class="modal-card" id="modal-card"></div></div>
-
-    <div id="ui-loading">
-
-      <div id="screen-loading" class="screen">
-        <div class="logo">LAST LIGHT</div>
-        <div class="loader-bar"><div id="loader-fill"></div></div>
-        <p id="loader-text">Setting up camp…</p>
+    <div id="settings" class="hidden">
+      <div class="card">
+        <h2>Settings</h2>
+        <div class="row"><span>Graphics</span>
+          <div class="seg" id="seg-quality">
+            <button data-q="low">Low</button><button data-q="high">High</button>
+          </div>
+        </div>
+        <div class="row"><span>Sound</span>
+          <div class="seg" id="seg-sound">
+            <button data-s="on">On</button><button data-s="off">Off</button>
+          </div>
+        </div>
+        <p class="muted">Low turns off shadows and draws a smaller area, for older phones.</p>
+        <p class="muted">Controls: left thumb moves and steers. Drag anywhere else to look around. In a car, push the stick up to drive, or use the pedals.</p>
+        <button class="big" id="btn-settings-close">Done</button>
       </div>
     </div>
-  </div>
 
+    <div id="loading">
+      <div class="logo">OPEN CITY</div>
+      <div class="bar"><div id="load-fill"></div></div>
+      <p id="load-text">Building the city…</p>
+    </div>
+  </div>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

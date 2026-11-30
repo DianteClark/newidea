@@ -1,13 +1,13 @@
 {
-  "name": "Last Light",
-  "short_name": "Last Light",
-  "description": "Build your survivor camp. Scavenge. Survive the night.",
+  "name": "Open City",
+  "short_name": "Open City",
+  "description": "A pocket open-world city sandbox.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#1b2230",
   "theme_color": "#1b2230",
   "icons": [
