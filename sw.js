@@ -1,6 +1,6 @@
 // Service worker: makes the home-screen app load instantly and work offline.
 // BUMP VERSION ON EVERY RELEASE so phones pick up the new files.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `lastlight-${VERSION}`;
 
 const CORE = [
@@ -12,6 +12,9 @@ const CORE = [
   './js/core/save.js',
   './js/lib/three.bundle.js',
   './js/base/base.js',
+  './js/base/builder.js',
+  './js/base/thumbs.js',
+  './js/base/ui.js',
   './js/base/catalog.js',
   './js/base/controls.js',
   './js/base/models.js',

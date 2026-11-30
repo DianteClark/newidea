@@ -4,6 +4,8 @@ import { Terrain } from './base/terrain.js';
 import { Base } from './base/base.js';
 import { Controls } from './base/controls.js';
 import { preloadModels } from './base/models.js';
+import { Builder } from './base/builder.js';
+import { UI } from './base/ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,8 +32,16 @@ async function boot() {
   const base = new Base(view, terrain);
   base.load();
 
+  const ui = new UI();
+  const builder = new Builder(base, view, terrain, ui);
+  ui.builder = builder;
+  ui.base = base;
+
   const controls = new Controls(view, {
-    onTap: () => {},
+    onTap: (x, y) => builder.onTap(x, y),
+    onDragStart: (x, y) => builder.onDragStart(x, y),
+    onDragMove: (x, y) => builder.onDragMove(x, y),
+    onDragEnd: (x, y, c) => builder.onDragEnd(x, y, c),
   }, () => base.bounds());
 
   $('btn-rotate-cam').addEventListener('click', () => { view.rotateStep(1); setTimeout(() => base.save(), 400); });
@@ -41,7 +51,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) base.save(); });
 
   view.start();
-  window.__game = { view, base, controls };   // handy for debugging
+  window.__game = { view, base, controls, builder, ui };   // handy for debugging
 
   const loading = $('screen-loading');
   loading.classList.add('fade');

@@ -1,6 +1,6 @@
-# New Idea
+# Last Light
 
-A mobile-first HTML5 game, built to be saved to your phone's home screen and played like a native app.
+*(working title)* A zombie-survival base builder with match-3 scavenging. Mobile-first HTML5, built to be saved to your phone's home screen and played like a native app. See [DESIGN.md](DESIGN.md).
 
 **Play:** https://dianteclark.github.io/newidea/
 
@@ -12,23 +12,29 @@ Launched from the home screen it runs fullscreen, with no browser bars, and work
 
 ## Project layout
 ```
-index.html             entry point + UI overlay (menus, HUD)
+index.html             entry point + UI overlay
 manifest.webmanifest   home-screen app metadata
 sw.js                  service worker (offline cache) — bump VERSION each release
-css/style.css          mobile lockdown (no zoom/scroll/select) + UI styles
-js/config.js           design resolution, orientation, scale mode
-js/main.js             boot, canvas scaling, game loop, screens, pause on background
-js/game.js             the game itself
-js/input.js            touch/mouse: tap, swipe, multi-touch, haptics
-js/assets.js           asset manifest + preloader
-js/audio.js            Web Audio (unlocks on first tap)
-js/storage.js          save data (SaveData.get / SaveData.set)
-assets/                images/, audio/, fonts/, data/
-icons/                 app icons (placeholders)
+css/style.css          mobile lockdown + UI styles
+js/main.js             boot: load models, wire everything up
+js/core/save.js        local save data
+js/lib/three.bundle.js three.js r187 + GLTFLoader (bundled, offline)
+js/base/catalog.js     every placeable item: footprint, category, models
+js/base/world.js       grid data: placement rules, occupancy, save format
+js/base/view.js        renderer, isometric camera, lights
+js/base/terrain.js     ground, grid lines, surrounding forest
+js/base/models.js      GLB loading + building item meshes
+js/base/base.js        keeps the 3D scene in sync with the world data
+js/base/builder.js     placing, painting lines, selecting, moving, storing
+js/base/controls.js    touch gestures: pan, pinch, tap, drag
+js/base/ui.js          build sheet, action bars, toasts
+js/base/thumbs.js      auto-rendered item thumbnails
+assets/models/         Kenney 3D kits (survival, graveyard, town)
+assets/ui/icons/       Kenney UI icons
 ```
 
 ## Assets
-Source assets are uploaded as a GitHub Release. They get unpacked into `assets/` and registered in `js/assets.js`.
+Source assets come from the Kenney All-in-1 pack (CC0) in the `Kenney` GitHub release. Only the files the game uses are copied into `assets/`.
 
 ## Run locally
 ```
