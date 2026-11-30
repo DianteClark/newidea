@@ -4,6 +4,7 @@ import { BoardView } from './renderer.js';
 import { sprites, buildSprites, RES_STYLE } from './sprites.js';
 import { Progress } from '../meta/progress.js';
 import { Modal, iconURL, goalIconURL } from '../meta/modal.js';
+import { Sfx, haptic } from '../core/audio.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,12 +38,22 @@ export class PuzzleScreen {
     $('screen-puzzle').classList.remove('hidden');
     $('pz-level').textContent = `Level ${level.id}`;
     this.view.hasSurvivors = level.boards.some((b) => b.survivors);
-    this.view.pos.clear();
-    this.view.setSnapshot(this.engine.snapshot());
-    this.view.start();
-    this.view.layout();
+    // fresh board state (this used to stay locked after a win/loss)
+    const v = this.view;
+    v.inputLocked = true;
+    v.pos.clear(); v.popping = []; v.fx = []; v.particles = []; v.flyers = []; v.texts = []; v.banners = [];
+    v.boardShift = 0; v.shakeAmt = 0; v.highlight = null; v.pressed = null;
+    v.setSnapshot(this.engine.snapshot());
+    v.start();
+    v.layout();
     this.renderHud(this.engine.snapshot());
-    this.resetHint();
+    this.busy = true;
+    v.introDrop().then(() => {
+      if (this.level !== level) return;
+      this.busy = false;
+      v.inputLocked = false;
+      this.resetHint();
+    });
   }
 
   close() {
@@ -91,6 +102,7 @@ export class PuzzleScreen {
     const el = $('pz-goals').querySelector(`[data-kind="${kind}"]`);
     if (!el) return;
     el.classList.remove('ping'); void el.offsetWidth; el.classList.add('ping');
+    Sfx.play('goal', { vol: 0.25, minGap: 60, rate: 1 + Math.random() * 0.2 });
   }
 
   // ---------------------------------------------------------------- input
@@ -116,10 +128,12 @@ export class PuzzleScreen {
     if (counted) this.movesMade++;
     // update moves immediately on a valid move
     if (counted) $('pz-moves').textContent = this.engine.movesLeft;
-    let cascade = 0;
     await this.view.play(steps);
-    for (const s of steps) if (s.t === 'clear' && s.cleared.length) cascade++;
-    if (cascade >= 4) this.view.bannerText(cascade >= 6 ? 'Unstoppable!' : 'Great!', { size: 40, dur: 900 });
+    const cascade = this.view.combo ?? 0;
+    if (cascade >= 4) {
+      this.view.bannerText(cascade >= 7 ? 'Unstoppable!' : cascade >= 5 ? 'Amazing!' : 'Great!', { size: 42, dur: 1000 });
+      haptic([15, 30, 15]);
+    }
     this.renderHud(this.engine.snapshot());
     this.busy = false;
     this.view.inputLocked = false;
@@ -150,8 +164,11 @@ export class PuzzleScreen {
     this.view.inputLocked = true;
     const frac = this.engine.movesLeft / this.level.moves;
     const stars = frac >= 0.3 ? 3 : frac >= 0.12 ? 2 : 1;
-    this.view.bannerText('Supplies secured!', { size: 38, dur: 1400, color: '#7dffb0' });
-    await this.view.wait(1100);
+    this.view.bannerText('Supplies secured!', { size: 38, dur: 1600, color: '#7dffb0' });
+    this.view.confetti(120);
+    Sfx.play('win');
+    haptic([30, 50, 30, 50, 60]);
+    await this.view.wait(1300);
     if (this.engine.movesLeft > 0) {
       this.view.bannerText('Bonus round!', { size: 40, dur: 1000 });
       await this.view.wait(500);
@@ -178,6 +195,8 @@ export class PuzzleScreen {
     this.ended = true;
     this.view.inputLocked = true;
     Progress.loseLife();
+    Sfx.play('lose');
+    haptic([60, 40, 60]);
     const left = this.engine.goals.filter((g) => g.have < g.n).map((g) =>
       `<div class="loot"><img src="${goalIconURL(g)}" alt=""><b>${g.n - g.have}</b><small>left</small></div>`).join('');
     const lives = Progress.lives();

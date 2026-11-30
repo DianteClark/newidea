@@ -12,6 +12,7 @@ import { MapScreen } from './meta/map.js';
 import { Progress, MAX_LIVES, fmtTime } from './meta/progress.js';
 import { iconURL } from './meta/modal.js';
 import { RES } from './puzzle/engine.js';
+import './core/audio.js';
 
 const $ = (id) => document.getElementById(id);
 

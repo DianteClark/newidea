@@ -1,6 +1,7 @@
 // Simple modal card + icon helpers shared by the map, puzzle and camp.
 import { sprites, buildSprites } from '../puzzle/sprites.js';
 import { RES } from '../puzzle/engine.js';
+import { Sfx } from '../core/audio.js';
 
 const $ = (id) => document.getElementById(id);
 const urlCache = new Map();
@@ -43,12 +44,14 @@ export const Modal = {
       el.className = 'm-btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '');
       el.innerHTML = b.label;
       el.disabled = !!b.disabled;
-      el.addEventListener('click', (e) => { e.stopPropagation(); b.onClick?.(); });
+      el.addEventListener('click', (e) => { e.stopPropagation(); Sfx.play('click', { vol: 0.6 }); b.onClick?.(); });
       row.appendChild(el);
     }
     this.onClose = onClose;
     $('modal').classList.remove('hidden');
     card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
+    // stars chime in one by one
+    card.querySelectorAll('.star.on').forEach((st, i) => Sfx.later(150 + i * 150, 'star', { vol: 0.6, rate: 1 + i * 0.12 }));
   },
   hide() {
     $('modal').classList.add('hidden');

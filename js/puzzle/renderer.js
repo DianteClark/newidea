@@ -1,5 +1,6 @@
 // Canvas renderer for the match-3 board: draws snapshots and animates engine steps.
 import { sprites, drawGoo, drawWire, roundRect } from './sprites.js';
+import { Sfx, haptic } from '../core/audio.js';
 
 const PASS_MS = 62;     // time per cell when falling
 const ease = {
@@ -22,6 +23,9 @@ export class BoardView {
     this.shakes = new Map();     // "x,y" -> until time
     this.highlight = null;       // hint
     this.boardShift = 0;         // for board transitions
+    this.shakeAmt = 0;           // screen shake strength (px)
+    this.pressed = null;         // cell under the finger
+    this.texts = [];             // floating +N / combo text
     this.inputLocked = false;
     this.running = false;
     this.time = 0;
@@ -68,6 +72,7 @@ export class BoardView {
       const cell = this.cellAt(e.clientX, e.clientY);
       if (!cell) return;
       start = { ...cell, sx: e.clientX, sy: e.clientY, done: false };
+      this.pressed = [cell.x, cell.y];
       c.setPointerCapture?.(e.pointerId);
       this.hooks.onInteract?.();
     });
@@ -77,15 +82,17 @@ export class BoardView {
       const th = this.cs * 0.32;
       if (Math.abs(dx) < th && Math.abs(dy) < th) return;
       start.done = true;
+      this.pressed = null;
       const [tx, ty] = Math.abs(dx) > Math.abs(dy) ? [start.x + Math.sign(dx), start.y] : [start.x, start.y + Math.sign(dy)];
       this.hooks.onSwap([start.x, start.y], [tx, ty]);
     });
     const end = () => {
       if (start && !start.done && !this.inputLocked) this.hooks.onTap(start.x, start.y);
       start = null;
+      this.pressed = null;
     };
     c.addEventListener('pointerup', end);
-    c.addEventListener('pointercancel', () => { start = null; });
+    c.addEventListener('pointercancel', () => { start = null; this.pressed = null; });
   }
 
   cellAt(sx, sy) {
@@ -119,12 +126,21 @@ export class BoardView {
   update(dt) {
     const s = dt / 1000;
     for (const p of this.particles) {
-      p.x += p.vx * s; p.y += p.vy * s; p.vy += 900 * s; p.life -= s * p.decay; p.rot += p.vr * s;
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      p.x += p.vx * s; p.y += p.vy * s; p.vy += (p.g ?? 900) * s; p.life -= s * p.decay; p.rot += p.vr * s;
+      if (p.drag) { p.vx *= 1 - p.drag * s; p.vy *= 1 - p.drag * s; }
+      if (p.flutter) p.vx += Math.sin(this.time / 160 + p.seed) * 40 * s;
     }
     this.particles = this.particles.filter((p) => p.life > 0);
+    for (const t of this.texts) t.t += dt;
+    this.texts = this.texts.filter((t) => t.t < t.dur);
+    this.shakeAmt *= Math.pow(0.86, dt / 16);
+    if (this.shakeAmt < 0.3) this.shakeAmt = 0;
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter((f) => f.t < f.dur);
     for (const f of this.flyers) f.t += dt;
+    for (const b of this.banners ?? []) b.t += dt;
+    if (this.banners) this.banners = this.banners.filter((b) => b.t < b.dur);
     const arrived = this.flyers.filter((f) => f.t >= f.dur);
     for (const f of arrived) this.hooks.onGoalPing?.(f.kind);
     this.flyers = this.flyers.filter((f) => f.t < f.dur);
@@ -136,15 +152,19 @@ export class BoardView {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.vw, this.vh);
     if (!this.snap) return;
+    const shx = this.shakeAmt ? (Math.random() * 2 - 1) * this.shakeAmt : 0;
+    const shy = this.shakeAmt ? (Math.random() * 2 - 1) * this.shakeAmt : 0;
     ctx.save();
-    ctx.translate(this.boardShift * this.vw, 0);
+    ctx.translate(this.boardShift * this.vw + shx, shy);
     this.drawCells(ctx);
     this.drawTiles(ctx);
     this.drawOverlays(ctx);
-    ctx.restore();
     this.drawFx(ctx);
     this.drawParticles(ctx);
+    this.drawTexts(ctx);
+    ctx.restore();
     this.drawFlyers(ctx);
+    this.drawBanners(ctx);
   }
 
   drawCells(ctx) {
@@ -209,10 +229,18 @@ export class BoardView {
     return set.plain;
   }
 
-  drawTile(ctx, t, cx, cy, size, alpha = 1) {
+  drawTile(ctx, t, cx, cy, size, alpha = 1, sq = 0, flash = 0) {
     const sp = this.tileSprite(t);
     if (!sp) return;
     ctx.globalAlpha = alpha;
+    if (sq && t.special !== 'flare') {
+      // squash & stretch, anchored at the bottom
+      const w = size * (1 + sq), h = size * (1 - sq);
+      ctx.drawImage(sp, cx - w / 2, cy + size / 2 - h, w, h);
+      if (t.special === 'rocketH' || t.special === 'rocketV') this.drawRocketMark(ctx, cx, cy, size, t.special === 'rocketH');
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (t.special === 'flare') {
       // rotating rays
       ctx.save();
@@ -230,6 +258,12 @@ export class BoardView {
       ctx.drawImage(sp, cx - size / 2, cy - size / 2, size, size);
     }
     if (t.special === 'rocketH' || t.special === 'rocketV') this.drawRocketMark(ctx, cx, cy, size, t.special === 'rocketH');
+    if (flash > 0) {
+      ctx.globalAlpha = flash;
+      ctx.fillStyle = '#fff';
+      roundRect(ctx, cx - size * 0.44, cy - size * 0.44, size * 0.88, size * 0.84, size * 0.2);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -276,13 +310,18 @@ export class BoardView {
       }
       const sh = this.shakes.get(`${x},${y}`);
       if (sh && sh > now) cx += Math.sin(now / 18) * 3;
-      if (o?.squash) { size *= 1; }
-      this.drawTile(ctx, c.t, cx, cy, size, o?.a ?? 1);
+      if (this.pressed && this.pressed[0] === x && this.pressed[1] === y && !this.inputLocked) { size *= 1.12; cy -= 3; }
+      this.drawTile(ctx, c.t, cx, cy, size, o?.a ?? 1, o?.sq ?? 0);
     }
     for (const p of this.popping) {
+      if (p.t < 0) {   // waiting for the wave to reach it
+        this.drawTile(ctx, p.tile, this.ox + (p.x + 0.5) * cs, this.oy + (p.y + 0.5) * cs, cs * 0.92);
+        continue;
+      }
       const k = Math.min(p.t / p.dur, 1);
-      const s = k < 0.3 ? 1 + k * 0.6 : (1.18 * (1 - (k - 0.3) / 0.7));
-      this.drawTile(ctx, p.tile, this.ox + (p.x + 0.5) * cs, this.oy + (p.y + 0.5) * cs, cs * 0.96 * Math.max(s, 0), 1 - k * 0.4);
+      const sc = k < 0.35 ? 1 + ease.out(k / 0.35) * 0.28 : 1.28 * (1 - ease.inOut((k - 0.35) / 0.65));
+      const flash = k < 0.4 ? 0.85 * (1 - k / 0.4) : 0;
+      this.drawTile(ctx, p.tile, this.ox + (p.x + 0.5) * cs, this.oy + (p.y + 0.5) * cs, cs * 0.92 * Math.max(sc, 0), 1, 0, flash);
     }
     ctx.restore();
   }
@@ -332,10 +371,42 @@ export class BoardView {
   drawFx(ctx) {
     const cs = this.cs;
     for (const f of this.fx) {
+      if (f.t < 0) continue;
       const k = f.t / f.dur;
       ctx.save();
       ctx.globalAlpha = 1 - k;
-      if (f.kind === 'row' || f.kind === 'col') {
+      if ((f.kind === 'row' || f.kind === 'col') && f.travel) {
+        // two rocket heads fly out from the source, leaving a bright trail
+        const c = this.cellCenter(f.x, f.y);
+        const horiz = f.kind === 'row';
+        const dist = f.t / f.rate * cs;
+        const len = (horiz ? this.snap.W : this.snap.H) * cs;
+        ctx.globalAlpha = Math.min(1, 2.2 - k * 2.2);
+        ctx.globalCompositeOperation = 'lighter';
+        for (const dir of [-1, 1]) {
+          const hx = horiz ? c.x + dir * dist : c.x, hy = horiz ? c.y : c.y + dir * dist;
+          if (Math.abs(horiz ? hx - c.x : hy - c.y) > len + cs) continue;
+          const g = horiz ? ctx.createLinearGradient(c.x, 0, hx, 0) : ctx.createLinearGradient(0, c.y, 0, hy);
+          g.addColorStop(0, 'rgba(255,170,60,0)');
+          g.addColorStop(1, 'rgba(255,240,190,0.95)');
+          ctx.fillStyle = g;
+          const th = cs * 0.22;
+          if (horiz) ctx.fillRect(Math.min(c.x, hx), c.y - th / 2, Math.abs(hx - c.x), th);
+          else ctx.fillRect(c.x - th / 2, Math.min(c.y, hy), th, Math.abs(hy - c.y));
+          const rg = ctx.createRadialGradient(hx, hy, 0, hx, hy, cs * 0.5);
+          rg.addColorStop(0, 'rgba(255,255,255,1)');
+          rg.addColorStop(0.4, 'rgba(255,200,90,0.8)');
+          rg.addColorStop(1, 'rgba(255,120,30,0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath(); ctx.arc(hx, hy, cs * 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      } else if (f.kind === 'ring') {
+        const c = this.cellCenter(f.x, f.y);
+        ctx.strokeStyle = f.color ?? '#fff';
+        ctx.lineWidth = 6 * (1 - k) + 1;
+        ctx.beginPath(); ctx.arc(c.x, c.y, cs * f.r * ease.out(k), 0, Math.PI * 2); ctx.stroke();
+      } else if (f.kind === 'row' || f.kind === 'col') {
         const c = this.cellCenter(f.x, f.y);
         const wdt = cs * (0.5 - 0.35 * k);
         const g = f.kind === 'row'
@@ -349,16 +420,25 @@ export class BoardView {
         else ctx.fillRect(c.x - wdt, this.oy - 10, wdt * 2, this.snap.H * cs + 20);
       } else if (f.kind === 'blast') {
         const c = this.cellCenter(f.x, f.y);
-        ctx.strokeStyle = '#ffd37a';
-        ctx.lineWidth = 8 * (1 - k) + 2;
-        ctx.beginPath(); ctx.arc(c.x, c.y, cs * (f.r + 0.5) * ease.out(k), 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,240,200,0.35)';
-        ctx.fill();
+        const R = cs * (f.r + 0.6);
+        ctx.globalCompositeOperation = 'lighter';
+        const rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R * ease.out(Math.min(k * 2, 1)));
+        rg.addColorStop(0, 'rgba(255,255,230,0.95)');
+        rg.addColorStop(0.5, 'rgba(255,170,60,0.6)');
+        rg.addColorStop(1, 'rgba(255,90,20,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#fff3c4';
+        ctx.lineWidth = 10 * (1 - k) + 1;
+        ctx.beginPath(); ctx.arc(c.x, c.y, R * 1.1 * ease.out(k), 0, Math.PI * 2); ctx.stroke();
       } else if (f.kind === 'flare' || f.kind === 'flareAll') {
         const c = this.cellCenter(f.x, f.y);
         ctx.strokeStyle = '#fff2a8';
         ctx.lineWidth = 3;
-        for (const [tx, ty] of f.targets ?? []) {
+        ctx.shadowColor = '#ffd36a'; ctx.shadowBlur = 10;
+        const shown = Math.floor(f.t / (f.step ?? 22)) + 1;
+        for (const [tx, ty] of (f.targets ?? []).slice(0, shown)) {
           const t = this.cellCenter(tx, ty);
           ctx.beginPath();
           ctx.moveTo(c.x, c.y);
@@ -374,15 +454,6 @@ export class BoardView {
         const c = this.cellCenter(f.x, f.y);
         ctx.fillStyle = 'rgba(255,255,255,0.9)';
         ctx.beginPath(); ctx.arc(c.x, c.y, cs * 0.6 * (1 + k), 0, Math.PI * 2); ctx.fill();
-      } else if (f.kind === 'text') {
-        ctx.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2;
-        ctx.font = `900 ${f.size}px -apple-system, sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const y = this.vh * 0.42 - 20 * ease.out(Math.min(k * 2, 1));
-        const sc = k < 0.15 ? ease.back(k / 0.15) : 1;
-        ctx.translate(this.vw / 2, y); ctx.scale(sc, sc);
-        ctx.lineWidth = 8; ctx.strokeStyle = '#3a1a00'; ctx.strokeText(f.text, 0, 0);
-        ctx.fillStyle = f.color ?? '#ffcf4a'; ctx.fillText(f.text, 0, 0);
       }
       ctx.restore();
     }
@@ -390,18 +461,71 @@ export class BoardView {
 
   drawParticles(ctx) {
     for (const p of this.particles) {
+      if (p.delay > 0) continue;
       ctx.save();
-      ctx.globalAlpha = Math.max(p.life, 0);
+      ctx.globalAlpha = Math.max(Math.min(p.life, 1), 0);
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
       ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      if (p.kind === 'spark') {
+        ctx.globalCompositeOperation = 'lighter';
+        const r = p.size * (0.6 + p.life * 0.6);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.35, p.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'shard') {
+        ctx.beginPath(); ctx.moveTo(-p.size / 2, p.size / 2); ctx.lineTo(0, -p.size / 2); ctx.lineTo(p.size / 2, p.size / 3); ctx.closePath(); ctx.fill();
+      } else if (p.kind === 'confetti') {
+        ctx.scale(1, Math.sin(this.time / 90 + p.seed));
+        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      } else {
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawTexts(ctx) {
+    for (const t of this.texts) {
+      if (t.t < 0) continue;
+      const k = t.t / t.dur;
+      const sc = k < 0.18 ? ease.back(k / 0.18) : 1;
+      ctx.save();
+      ctx.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+      ctx.translate(t.x, t.y - ease.out(k) * (t.rise ?? 40));
+      ctx.scale(sc, sc);
+      ctx.font = `900 ${t.size}px -apple-system, "SF Pro Rounded", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(4, t.size * 0.18); ctx.strokeStyle = 'rgba(20,12,4,0.85)'; ctx.lineJoin = 'round';
+      ctx.strokeText(t.text, 0, 0);
+      ctx.fillStyle = t.color ?? '#fff';
+      ctx.fillText(t.text, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  drawBanners(ctx) {
+    for (const f of this.banners ?? []) {
+      const k = f.t / f.dur;
+      ctx.save();
+      ctx.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2;
+      ctx.font = `900 ${f.size}px -apple-system, "SF Pro Rounded", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const y = (f.y ?? this.vh * 0.42) - 20 * ease.out(Math.min(k * 2, 1));
+      const sc = k < 0.15 ? ease.back(k / 0.15) : 1;
+      ctx.translate(this.vw / 2, y); ctx.scale(sc, sc);
+      ctx.lineWidth = 9; ctx.lineJoin = 'round'; ctx.strokeStyle = '#3a1a00'; ctx.strokeText(f.text, 0, 0);
+      ctx.fillStyle = f.color ?? '#ffcf4a'; ctx.fillText(f.text, 0, 0);
       ctx.restore();
     }
   }
 
   drawFlyers(ctx) {
     for (const f of this.flyers) {
+      if (f.t < 0) continue;
       const k = ease.inOut(Math.min(f.t / f.dur, 1));
       const x = f.x0 + (f.x1 - f.x0) * k;
       const y = f.y0 + (f.y1 - f.y0) * k - Math.sin(k * Math.PI) * 60;
@@ -411,13 +535,14 @@ export class BoardView {
   }
 
   // ------------------------------------------------------------ effects helpers
-  burst(cx, cy, color, n = 8, speed = 260) {
+  burst(cx, cy, color, n = 8, speed = 260, delay = 0) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = speed * (0.4 + Math.random() * 0.8);
       this.particles.push({
-        x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150,
-        size: 4 + Math.random() * 5, color, life: 1, decay: 1.6 + Math.random(), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12,
+        kind: i % 2 ? 'shard' : 'square',
+        x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 180,
+        size: 5 + Math.random() * 7, color, life: 1, decay: 1.5 + Math.random(), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, delay,
       });
     }
   }
@@ -425,11 +550,34 @@ export class BoardView {
   fly(kind, sprite, x, y) {
     const anchor = this.hooks.goalAnchor?.(kind);
     if (!anchor || this.flyers.length > 40) return;
-    this.flyers.push({ kind, sprite, x0: x, y0: y, x1: anchor.x, y1: anchor.y, t: -Math.random() * 120, dur: 520, size: this.cs * 0.8 });
+    this.flyers.push({ kind, sprite, x0: x + this.boardShift * this.vw, y0: y, x1: anchor.x, y1: anchor.y, t: -Math.random() * 120 - (this._flyDelay ?? 0), dur: 560, size: this.cs * 0.8 });
   }
 
-  bannerText(text, { color, size = 46, dur = 1300 } = {}) {
-    this.fx.push({ kind: 'text', text, color, size, t: 0, dur });
+  bannerText(text, { color, size = 46, dur = 1300, y } = {}) {
+    (this.banners ??= []).push({ text, color, size, t: 0, dur, y });
+  }
+
+  floatText(x, y, text, { color = '#fff', size = 22, dur = 900, delay = 0, rise = 40 } = {}) {
+    this.texts.push({ x, y, text, color, size, dur, t: -delay, rise });
+  }
+
+  shake(amount) { this.shakeAmt = Math.max(this.shakeAmt, amount); }
+
+  sparkle(cx, cy, color, n = 6, speed = 220, delay = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.8);
+      this.particles.push({ kind: 'spark', x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 120, drag: 2.5,
+        size: 5 + Math.random() * 6, color, life: 1, decay: 1.8 + Math.random(), rot: 0, vr: 0, delay });
+    }
+  }
+
+  confetti(n = 140) {
+    const cols = ['#ff5a6a', '#ffd23f', '#3fb56b', '#3f9ff0', '#a477e6', '#f0932b', '#ffffff'];
+    for (let i = 0; i < n; i++) {
+      this.particles.push({ kind: 'confetti', x: Math.random() * this.vw, y: -20 - Math.random() * this.vh * 0.5,
+        vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 120, g: 60, flutter: true, seed: Math.random() * 10,
+        size: 8 + Math.random() * 7, color: cols[i % cols.length], life: 3 + Math.random(), decay: 0.55, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 6 });
+    }
   }
 
   // ------------------------------------------------------------ step playback
@@ -448,15 +596,16 @@ export class BoardView {
   }
 
   async play(steps) {
+    this.combo = 0;
     for (const s of steps) {
       switch (s.t) {
-        case 'swap': await this.animSwap(s, false); break;
-        case 'swapBack': await this.animSwap(s, true); break;
-        case 'nudge': this.shake(s.a); this.shake(s.b); await this.wait(150); break;
+        case 'swap': Sfx.play('swap', { vol: 0.7 }); await this.animSwap(s, false); break;
+        case 'swapBack': Sfx.play('invalid', { vol: 0.5 }); haptic(20); await this.animSwap(s, true); break;
+        case 'nudge': this.shakeCell(s.a); this.shakeCell(s.b); Sfx.play('invalid', { vol: 0.4 }); await this.wait(150); break;
         case 'clear': await this.animClear(s); break;
         case 'fall': await this.animFall(s); break;
         case 'convert': await this.animConvert(s); break;
-        case 'shuffle': await this.animShuffle(s); break;
+        case 'shuffle': Sfx.play('shuffle'); await this.animShuffle(s); break;
         case 'nextBoard': await this.animNextBoard(s); break;
         default: if (s.snap) this.setSnapshot(s.snap);
       }
@@ -464,87 +613,183 @@ export class BoardView {
     }
   }
 
-  shake([x, y], ms = 260) { this.shakes.set(`${x},${y}`, this.time + ms); }
+  shakeCell([x, y], ms = 260) { this.shakes.set(`${x},${y}`, this.time + ms); }
 
   async animSwap(s, back) {
     const [ax, ay] = s.a, [bx, by] = s.b;
     this.setSnapshot(s.snap);
     const ta = this.snap.cells[ay][ax].t, tb = this.snap.cells[by][bx].t;
-    // after the swap, ta sits at a but came from b
-    const pa = { x: bx, y: by }, pb = { x: ax, y: ay };
-    this.pos.set(ta.id, { ...pa });
-    this.pos.set(tb.id, { ...pb });
-    await this.tween(back ? 170 : 150, (t) => {
-      const k = ease.inOut(t);
-      this.pos.set(ta.id, { x: bx + (ax - bx) * k, y: by + (ay - by) * k, s: 1 + 0.08 * Math.sin(t * Math.PI) });
-      this.pos.set(tb.id, { x: ax + (bx - ax) * k, y: ay + (by - ay) * k, s: 1 - 0.06 * Math.sin(t * Math.PI) });
+    this.pos.set(ta.id, { x: bx, y: by });
+    this.pos.set(tb.id, { x: ax, y: ay });
+    await this.tween(back ? 190 : 140, (t) => {
+      const k = back ? ease.inOut(t) : ease.out(t);
+      this.pos.set(ta.id, { x: bx + (ax - bx) * k, y: by + (ay - by) * k, s: 1 + 0.14 * Math.sin(t * Math.PI) });
+      this.pos.set(tb.id, { x: ax + (bx - ax) * k, y: ay + (by - ay) * k, s: 1 - 0.1 * Math.sin(t * Math.PI) });
     });
     this.pos.delete(ta.id); this.pos.delete(tb.id);
   }
 
+  // Work out when each cell gets hit, so rockets sweep and chains ripple outward.
+  timing(s) {
+    const ROCKET = 34, BLAST = 55, BOLT = 22, CAP = 950;
+    const at = new Map();                 // "x,y" -> ms
+    const key = (x, y) => `${x},${y}`;
+    const fx = s.fx.map((f) => ({ ...f }));
+    for (const f of fx) {
+      f.start = Math.min(at.get(key(f.x, f.y)) ?? 0, CAP);
+      const set = (x, y, ms) => { const k = key(x, y); if (!at.has(k) || at.get(k) > ms) at.set(k, Math.min(ms, CAP)); };
+      if (f.kind === 'row') { f.rate = ROCKET; for (let x = 0; x < this.snap.W; x++) set(x, f.y, f.start + Math.abs(x - f.x) * ROCKET); }
+      if (f.kind === 'col') { f.rate = ROCKET; for (let y = 0; y < this.snap.H; y++) set(f.x, y, f.start + Math.abs(y - f.y) * ROCKET); }
+      if (f.kind === 'blast') for (let dy = -f.r; dy <= f.r; dy++) for (let dx = -f.r; dx <= f.r; dx++) set(f.x + dx, f.y + dy, f.start + 60 + Math.max(Math.abs(dx), Math.abs(dy)) * BLAST);
+      if (f.kind === 'flare' || f.kind === 'flareAll') {
+        f.step = Math.max(8, Math.min(BOLT, 500 / Math.max(f.targets?.length ?? 1, 1)));
+        (f.targets ?? []).forEach(([x, y], i) => set(x, y, f.start + 120 + i * f.step));
+        if (f.kind === 'flareAll') for (let y = 0; y < this.snap.H; y++) for (let x = 0; x < this.snap.W; x++) set(x, y, f.start + 150 + (x + y) * 15);
+      }
+    }
+    return { at: (x, y) => at.get(key(x, y)) ?? 0, fx };
+  }
+
   async animClear(s) {
     const cs = this.cs;
-    let dur = 210;
-    for (const f of s.fx) {
-      if (f.kind === 'row' || f.kind === 'col') { this.fx.push({ ...f, t: 0, dur: 380 }); dur = Math.max(dur, 260); this.hooks.onSfx?.('rocket'); }
-      if (f.kind === 'blast') { this.fx.push({ ...f, t: 0, dur: 420 }); dur = Math.max(dur, 280); this.hooks.onSfx?.('blast'); }
-      if (f.kind === 'flare' || f.kind === 'flareAll') { this.fx.push({ ...f, t: 0, dur: 420 }); dur = Math.max(dur, 320); this.hooks.onSfx?.('flare'); }
-    }
-    // specials being created: tiles slide into the new spot first
-    if (s.created.length) {
-      const moving = [];
-      for (const cr of s.created) {
-        for (const [fx, fy] of cr.from) {
-          const cl = s.cleared.find((c) => c.x === fx && c.y === fy);
-          if (cl) moving.push({ cl, tx: cr.x, ty: cr.y });
-        }
+    const { at, fx } = this.timing(s);
+    let end = 230;
+
+    // effects, each starting when the wave reaches its source
+    for (const f of fx) {
+      const delay = f.start;
+      if (f.kind === 'row' || f.kind === 'col') {
+        const len = (f.kind === 'row' ? this.snap.W : this.snap.H);
+        const dur = len * f.rate + 220;
+        this.fx.push({ ...f, travel: true, t: -delay, dur });
+        Sfx.later(delay, 'rocket', { vol: 0.7, rate: 0.95 + Math.random() * 0.15 });
+        setTimeout(() => { this.shake(5); haptic(15); }, delay);
+        end = Math.max(end, delay + dur * 0.6);
+      } else if (f.kind === 'blast') {
+        this.fx.push({ ...f, t: -delay, dur: 520 });
+        this.fx.push({ kind: 'ring', x: f.x, y: f.y, r: f.r + 1.5, color: '#ffe7a8', t: -delay - 80, dur: 500 });
+        Sfx.later(delay, f.r >= 3 ? 'boom' : 'blast', { vol: 1 });
+        setTimeout(() => { this.shake(f.r >= 3 ? 16 : 11); haptic(f.r >= 3 ? [30, 30, 40] : 35); }, delay);
+        const c = this.cellCenter(f.x, f.y);
+        this.sparkle(c.x, c.y, '#ffb347', 14, 420, delay);
+        end = Math.max(end, delay + 60 + (f.r + 1) * 55 + 260);
+      } else if (f.kind === 'flare' || f.kind === 'flareAll') {
+        const dur = 120 + (f.targets?.length ?? 0) * f.step + 300;
+        this.fx.push({ ...f, t: -delay, dur });
+        Sfx.later(delay, 'flare', { vol: 0.9 });
+        setTimeout(() => { this.shake(f.kind === 'flareAll' ? 20 : 9); haptic([20, 20, 20]); }, delay);
+        end = Math.max(end, delay + dur);
       }
-      // show converging tiles using popping list
-      const items = moving.map((m) => ({ tile: { id: m.cl.id, kind: 'res', color: m.cl.color, special: m.cl.special }, x: m.cl.x, y: m.cl.y, t: 0, dur: 1e9, m }));
-      this.popping.push(...items);
-      this.hideIds(s.cleared.map((c) => c.id));
-      await this.tween(140, (t) => {
-        const k = ease.inOut(t);
-        for (const it of items) { it.x = it.m.cl.x + (it.m.tx - it.m.cl.x) * k; it.y = it.m.cl.y + (it.m.ty - it.m.cl.y) * k; }
-      });
-      this.popping = this.popping.filter((p) => !items.includes(p));
-      for (const cr of s.created) this.fx.push({ kind: 'flash', x: cr.x, y: cr.y, t: 0, dur: 250 });
-      this.hooks.onSfx?.('special');
     }
 
+    // specials being made: matched tiles slide into the new spot first
+    if (s.created.length) {
+      const items = [];
+      for (const cr of s.created) {
+        for (const [fx2, fy] of cr.from) {
+          const cl = s.cleared.find((c) => c.x === fx2 && c.y === fy);
+          if (cl) items.push({ tile: { id: cl.id, kind: 'res', color: cl.color, special: cl.special }, x: cl.x, y: cl.y, t: -1, dur: 1e9, from: [cl.x, cl.y], to: [cr.x, cr.y] });
+        }
+      }
+      this.popping.push(...items);
+      this.hideIds(s.cleared.map((c) => c.id));
+      await this.tween(150, (t) => {
+        const k = ease.inOut(t);
+        for (const it of items) { it.x = it.from[0] + (it.to[0] - it.from[0]) * k; it.y = it.from[1] + (it.to[1] - it.from[1]) * k; }
+      });
+      this.popping = this.popping.filter((p) => !items.includes(p));
+      for (const cr of s.created) {
+        const c = this.cellCenter(cr.x, cr.y);
+        this.fx.push({ kind: 'ring', x: cr.x, y: cr.y, r: 1.2, color: '#fff', t: 0, dur: 350 });
+        this.sparkle(c.x, c.y, '#fff3b0', 12, 300);
+        const label = { rocketH: 'Rocket!', rocketV: 'Rocket!', grenade: 'Grenade!', flare: 'Flare!' }[cr.tile.special];
+        this.floatText(c.x, c.y - cs * 0.3, label, { color: '#ffe38a', size: 20, dur: 900 });
+      }
+      Sfx.play('special', { vol: 0.8 });
+      haptic(25);
+    }
+
+    // matched / blasted tiles
     const createdFrom = new Set(s.created.flatMap((c) => c.from.map(([x, y]) => `${x},${y}`)));
+    const matchGroups = new Map();
+    let pops = 0;
     for (const c of s.cleared) {
+      const delay = c.cause === 'match' ? 0 : at(c.x, c.y);
       const center = this.cellCenter(c.x, c.y);
       const color = c.color >= 0 ? sprites.tiles[c.color].color : '#ffd36a';
       if (!createdFrom.has(`${c.x},${c.y}`)) {
-        this.popping.push({ tile: { id: c.id, kind: 'res', color: c.color, special: c.special }, x: c.x, y: c.y, t: 0, dur: 200 });
+        this.popping.push({ tile: { id: c.id, kind: 'res', color: c.color, special: c.special }, x: c.x, y: c.y, t: -delay, dur: 230 });
+        pops++;
       }
-      this.burst(center.x, center.y, color, 6);
-      if (c.color >= 0) this.fly(`res:${c.color}`, sprites.tiles[c.color].plain, center.x, center.y);
+      this.burst(center.x, center.y, color, c.cause === 'match' ? 7 : 5, 300, delay + 90);
+      this.sparkle(center.x, center.y, color, 3, 160, delay + 70);
+      if (c.color >= 0) { this._flyDelay = delay + 60; this.fly(`res:${c.color}`, sprites.tiles[c.color].plain, center.x, center.y); this._flyDelay = 0; }
+      if (c.cause === 'match' && c.color >= 0) {
+        const g = matchGroups.get(c.color) ?? { n: 0, x: 0, y: 0 };
+        g.n++; g.x += center.x; g.y += center.y;
+        matchGroups.set(c.color, g);
+      }
+      end = Math.max(end, delay + 240);
     }
+    // +N numbers over each matched colour
+    for (const [color, g] of matchGroups) {
+      this.floatText(g.x / g.n, g.y / g.n, `+${g.n}`, { color: sprites.tiles[color].color, size: 18 + Math.min(g.n, 8) * 1.5, delay: 60 });
+    }
+
     for (const h of s.hits) {
+      const delay = at(h.x, h.y);
       const center = this.cellCenter(h.x, h.y);
-      if (h.kind === 'crate') { this.burst(center.x, center.y, '#b9773e', h.hp <= 0 ? 14 : 6, 300); this.shake([h.x, h.y]); if (h.hp <= 0) this.fly('crate', sprites.crate[1], center.x, center.y); }
-      if (h.kind === 'zombie') { this.burst(center.x, center.y, '#5e8f3a', h.hp <= 0 ? 16 : 6, 300); this.shake([h.x, h.y]); if (h.hp <= 0) this.fly('zombie', sprites.icons.zombie, center.x, center.y); }
-      if (h.kind === 'goo') { this.burst(center.x, center.y, '#7ed957', 6, 200); this.fly('goo', sprites.icons.goo, center.x, center.y); }
-      if (h.kind === 'wire') { this.burst(center.x, center.y, '#c9d1dc', 8, 260); this.fly('wire', sprites.icons.wire, center.x, center.y); }
+      setTimeout(() => this.shakeCell([h.x, h.y]), delay);
+      if (h.kind === 'crate') {
+        this.burst(center.x, center.y, '#b9773e', h.hp <= 0 ? 16 : 7, 330, delay);
+        Sfx.later(delay, 'crate', { vol: 0.8, rate: 0.9 + Math.random() * 0.2 });
+        if (h.hp <= 0) { this._flyDelay = delay; this.fly('crate', sprites.crate[1], center.x, center.y); this._flyDelay = 0; }
+      }
+      if (h.kind === 'zombie') {
+        this.burst(center.x, center.y, '#5e8f3a', h.hp <= 0 ? 18 : 7, 330, delay);
+        Sfx.later(delay, 'zombie', { vol: 0.9, rate: 0.9 + Math.random() * 0.2 });
+        if (h.hp <= 0) { this._flyDelay = delay; this.fly('zombie', sprites.icons.zombie, center.x, center.y); this._flyDelay = 0; this.floatText(center.x, center.y, 'Splat!', { color: '#9be15d', size: 18, delay }); }
+      }
+      if (h.kind === 'goo') {
+        this.burst(center.x, center.y, '#7ed957', 8, 220, delay);
+        Sfx.later(delay, 'goo', { vol: 0.8, rate: 1 + Math.random() * 0.3 });
+        this._flyDelay = delay; this.fly('goo', sprites.icons.goo, center.x, center.y); this._flyDelay = 0;
+      }
+      if (h.kind === 'wire') {
+        this.burst(center.x, center.y, '#c9d1dc', 10, 280, delay);
+        Sfx.later(delay, 'wire', { vol: 0.8, rate: 1 + Math.random() * 0.2 });
+        this._flyDelay = delay; this.fly('wire', sprites.icons.wire, center.x, center.y); this._flyDelay = 0;
+      }
     }
     for (const r of s.rescued ?? []) {
       const center = this.cellCenter(r.x, r.y);
-      this.burst(center.x, center.y, '#7dffb0', 14, 240);
+      this.sparkle(center.x, center.y, '#7dffb0', 18, 300);
+      this.floatText(center.x, center.y - cs * 0.3, 'Saved!', { color: '#7dffb0', size: 22 });
       this.fly('survivor', sprites.survivor, center.x, center.y);
-      this.hooks.onSfx?.('rescue');
+      Sfx.play('rescue');
+      haptic([20, 40, 20]);
     }
-    if (s.cleared.length) this.hooks.onSfx?.('match');
+
+    if (s.cleared.length) {
+      this.combo++;
+      const rate = Math.min(0.9 + this.combo * 0.09, 1.7);
+      Sfx.play('match', { vol: 0.75, rate });
+      Sfx.play('match2', { vol: 0.35, rate });
+      if (this.combo >= 2) {
+        this.floatText(this.vw / 2, this.oy - 6, `Combo x${this.combo}`, { color: this.combo >= 5 ? '#ff7ad9' : '#ffd23f', size: 22 + Math.min(this.combo, 6) * 2, dur: 800, rise: 20 });
+        if (this.combo >= 3) Sfx.play('combo', { vol: 0.35, rate: 0.9 + this.combo * 0.05 });
+      }
+      if (pops >= 10) this.shake(4);
+    }
+
     this.hideIds(s.cleared.map((c) => c.id));
     this.setSnapshot(s.snap);
-    // keep created special visible, popping the rest
     const start = performance.now();
-    await this.tween(dur, (t) => { for (const p of this.popping) p.t = t * dur; });
+    await this.tween(end, (t) => { for (const p of this.popping) p.t = t * end - (p.t0 ?? (p.t0 = -p.t)); });
     this.popping = [];
     for (const c of s.cleared) this.pos.delete(c.id);
     const elapsed = performance.now() - start;
-    if (elapsed < dur) await this.wait(dur - elapsed);
+    if (elapsed < end) await this.wait(end - elapsed);
   }
 
   hideIds(ids) { for (const id of ids) this.pos.set(id, { ...(this.pos.get(id) ?? {}), hidden: true }); }
@@ -556,37 +801,47 @@ export class BoardView {
     for (const p of paths) maxPass = Math.max(maxPass, p[p.length - 1][0]);
     const minPass = Math.min(...paths.map((p) => p[0][0]));
     const span = Math.max(maxPass - minPass, 1);
-    const dur = span * PASS_MS + 60;
+    const dur = span * PASS_MS + 40;
     const tileIdAt = (x, y) => this.snap.cells[y][x]?.t?.id;
     const tracks = paths.map((p) => {
       const [, ex, ey] = p[p.length - 1];
-      return { id: tileIdAt(ex, ey), p };
+      return { id: tileIdAt(ex, ey), p, landed: false };
     }).filter((tr) => tr.id != null);
     for (const tr of tracks) { const [, x, y] = tr.p[0]; this.pos.set(tr.id, { x, y }); }
+    let landedCount = 0;
     await this.tween(dur, (t) => {
-      const pass = minPass + t * (dur / PASS_MS);
+      // gentle acceleration: tiles speed up as they fall
+      const pass = minPass + Math.pow(t, 1.25) * (dur / PASS_MS);
       for (const tr of tracks) {
         const p = tr.p;
         let i = 0;
         while (i < p.length - 1 && p[i + 1][0] <= pass) i++;
-        if (i >= p.length - 1) { const [, x, y] = p[p.length - 1]; this.pos.set(tr.id, { x, y }); continue; }
+        if (i >= p.length - 1) {
+          const [, x, y] = p[p.length - 1];
+          if (!tr.landed) { tr.landed = performance.now(); landedCount++; }
+          const since = (performance.now() - tr.landed) / 170;
+          const sq = since < 1 ? Math.sin(since * Math.PI) * 0.16 * (1 - since) : 0;
+          this.pos.set(tr.id, { x, y, sq });
+          continue;
+        }
         const [p0, x0, y0] = p[i], [p1, x1, y1, portal] = p[i + 1];
         const k = Math.max(0, Math.min((pass - p0) / (p1 - p0), 1));
         if (portal) {
-          // drop into the portal, pop out the other side
           if (k < 0.5) this.pos.set(tr.id, { x: x0, y: y0 + k, s: 1 - k * 1.6 });
           else this.pos.set(tr.id, { x: x1, y: y1 - (1 - k), s: (k - 0.5) * 2 });
         } else {
-          this.pos.set(tr.id, { x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k });
+          this.pos.set(tr.id, { x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k, sq: -0.06 });
         }
       }
     });
-    for (const tr of tracks) this.pos.delete(tr.id);
-    this.hooks.onSfx?.('land');
-    // tiny landing bounce
-    await this.tween(90, (t) => {
-      const k = Math.sin(t * Math.PI) * 0.06;
-      for (const tr of tracks) this.pos.set(tr.id, { ...this.cellOf(tr.id), s: 1 - k });
+    Sfx.play('land', { vol: 0.35, rate: 0.9 + Math.random() * 0.2 });
+    // finish the landing squash for tiles that touched down last
+    await this.tween(150, (t) => {
+      for (const tr of tracks) {
+        const since = (performance.now() - (tr.landed || performance.now())) / 170;
+        const sq = since < 1 ? Math.sin(since * Math.PI) * 0.16 * (1 - since) : 0;
+        this.pos.set(tr.id, { ...this.cellOf(tr.id), sq });
+      }
     });
     for (const tr of tracks) this.pos.delete(tr.id);
   }
@@ -599,9 +854,13 @@ export class BoardView {
 
   async animConvert(s) {
     this.setSnapshot(s.snap);
-    for (const [x, y] of s.cells) this.fx.push({ kind: 'flash', x, y, t: 0, dur: 260 });
-    this.hooks.onSfx?.('special');
-    await this.wait(260);
+    s.cells.forEach(([x, y], i) => {
+      const c = this.cellCenter(x, y);
+      this.fx.push({ kind: 'ring', x, y, r: 0.9, color: '#fff3b0', t: -i * 25, dur: 300 });
+      this.sparkle(c.x, c.y, '#ffe38a', 6, 200, i * 25);
+    });
+    Sfx.play('special', { vol: 0.7, rate: 1.1 });
+    await this.wait(280 + Math.min(s.cells.length * 25, 400));
   }
 
   async animShuffle(s) {
@@ -611,22 +870,42 @@ export class BoardView {
     this.bannerText('Shuffle!', { size: 40, dur: 900 });
     const items = [];
     this.snap.cells.forEach((row, y) => row.forEach((c, x) => { if (c?.t && before.has(c.t.id)) items.push({ id: c.t.id, from: before.get(c.t.id), to: { x, y } }); }));
-    await this.tween(480, (t) => {
+    await this.tween(520, (t) => {
       const k = ease.inOut(t);
-      for (const it of items) this.pos.set(it.id, { x: it.from.x + (it.to.x - it.from.x) * k, y: it.from.y + (it.to.y - it.from.y) * k, s: 1 - 0.3 * Math.sin(t * Math.PI) });
+      for (const it of items) this.pos.set(it.id, { x: it.from.x + (it.to.x - it.from.x) * k, y: it.from.y + (it.to.y - it.from.y) * k, s: 1 - 0.35 * Math.sin(t * Math.PI) });
     });
     for (const it of items) this.pos.delete(it.id);
   }
 
   async animNextBoard(s) {
-    this.bannerText('Board cleared!', { size: 38, dur: 1000, color: '#7dffb0' });
-    await this.wait(700);
+    this.bannerText('Board cleared!', { size: 38, dur: 1100, color: '#7dffb0' });
+    Sfx.play('board');
+    this.confetti(50);
+    await this.wait(800);
     await this.tween(320, (t) => { this.boardShift = -ease.inOut(t); });
     this.pos.clear();
     this.setSnapshot(s.snap);
     this.layout();
-    this.boardShift = 1;
-    await this.tween(360, (t) => { this.boardShift = 1 - ease.out(t); });
     this.boardShift = 0;
+    await this.introDrop();
+  }
+
+  // Tiles rain in from above at the start of a board
+  async introDrop() {
+    const { cells, H } = this.snap;
+    const items = [];
+    cells.forEach((row, y) => row.forEach((c, x) => { if (c?.t) items.push({ id: c.t.id, x, y, delay: (H - y) * 35 + x * 12 }); }));
+    for (const it of items) this.pos.set(it.id, { x: it.x, y: it.y - H - 1 });
+    const total = 420 + Math.max(...items.map((i) => i.delay), 0);
+    await this.tween(total, (t) => {
+      const ms = t * total;
+      for (const it of items) {
+        const k = Math.max(0, Math.min((ms - it.delay) / 420, 1));
+        const e = ease.back(k);
+        this.pos.set(it.id, { x: it.x, y: it.y - (H + 1) * (1 - e) });
+      }
+    });
+    for (const it of items) this.pos.delete(it.id);
+    Sfx.play('land', { vol: 0.5 });
   }
 }
