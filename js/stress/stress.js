@@ -11,8 +11,9 @@ const WORLD = 40;            // world is WORLD x WORLD blocks (640 m square)
 
 // ---------------------------------------------------------------- settings
 const S = {
-  radius: 2, cars: 4, peds: 6, cam: 34, res: 100,
-  shadows: false, anim: true, inst: true, fog: true,
+  radius: 3, cars: 6, peds: 10, cam: 34, res: 100, detail: 32,
+  shadow: 1,            // 0 off, 1 near the player, 2 full
+  anim: true, inst: true, fog: true, cull: true,
 };
 
 // ---------------------------------------------------------------- renderer
@@ -219,7 +220,11 @@ class Traffic {
 
   draw() {
     const byKey = new Map();
-    for (const c of this.cars) { if (!byKey.has(c.key)) byKey.set(c.key, []); byKey.get(c.key).push(c); }
+    for (const c of this.cars) {
+      if (!inView(c.x, c.z, 3)) continue;
+      if (!byKey.has(c.key)) byKey.set(c.key, []);
+      byKey.get(c.key).push(c);
+    }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const wheelRot = new THREE.Matrix4(), tmp = new THREE.Matrix4();
     for (const key of CARS) {
@@ -230,7 +235,7 @@ class Traffic {
         const cap = Math.max(32, list.length * 2);
         pool = MODELS[key].parts.map((p) => {
           const im = new THREE.InstancedMesh(p.geometry, p.material, cap);
-          im.castShadow = true; im.frustumCulled = false;
+          im.castShadow = false; im.frustumCulled = false;   // traffic uses blob shadows
           im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           scene.add(im);
           return im;
@@ -240,7 +245,9 @@ class Traffic {
       list.forEach((c, j) => {
         const lane = laneOffset(c);
         v.set(c.x + lane[0], 0, c.z + lane[1]);
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(DIRS[c.dir][0], DIRS[c.dir][1]));
+        const rot = Math.atan2(DIRS[c.dir][0], DIRS[c.dir][1]);
+        blob(v.x, v.z, 2.2, 4.0, rot);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
         m.compose(v, q, one);
         MODELS[key].parts.forEach((p, i) => {
           if (p.wheel) {
@@ -293,19 +300,63 @@ function liveBounds(live) {
   return { x0: x0 * CHUNK, x1: x1 * CHUNK, z0: z0 * CHUNK, z1: z1 * CHUNK };
 }
 
-// ---------------------------------------------------------------- pedestrians
+// ---------------------------------------------------------------- view culling
+const frustum = new THREE.Frustum();
+const _pm = new THREE.Matrix4();
+const _sphere = new THREE.Sphere();
+const _box = new THREE.Box3();
+function updateFrustum() {
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+}
+const inView = (x, z, r = 2, y = 1) => !S.cull || frustum.intersectsSphere(_sphere.set(_bv2.set(x, y, z), r));
+const _bv2 = new THREE.Vector3();
+function chunkInView(ch) {
+  if (!S.cull) return true;
+  _box.min.set(ch.cx * CHUNK, 0, ch.cz * CHUNK);
+  _box.max.set(ch.cx * CHUNK + CHUNK, 24, ch.cz * CHUNK + CHUNK);
+  return frustum.intersectsBox(_box);
+}
+
+// ---------------------------------------------------------------- blob shadows (one draw call for everything)
+const blobTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const blobs = new THREE.InstancedMesh(
+  new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }), 4000);
+blobs.frustumCulled = false;
+blobs.renderOrder = 1;
+blobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(blobs);
+let blobN = 0;
+const _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion(), _bv = new THREE.Vector3(), _bs = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function blob(x, z, w, d, rot) {
+  if (blobN >= 4000) return;
+  _bm.compose(_bv.set(x, 0.03, z), _bq.setFromAxisAngle(_up, rot), _bs.set(w, 1, d));
+  blobs.setMatrixAt(blobN++, _bm);
+}
+
+// ---------------------------------------------------------------- pedestrians (level of detail)
+// The nearest S.detail people are fully animated; everyone else is drawn in a few
+// instanced batches with a simple walking bob. Crowd size then barely affects speed.
 class Crowd {
-  constructor() { this.people = []; this.pools = new Map(); }
+  constructor() { this.people = []; this.pools = new Map(); this.free = new Map(); this.lodT = 0; }
 
   clearAll() {
-    for (const p of this.people) if (p.obj) scene.remove(p.obj);
+    for (const p of this.people) this.release(p);
     this.people = [];
   }
 
   sync(live) {
     const want = live.length * S.peds;
     this.bounds = liveBounds(live);
-    while (this.people.length > want) { const p = this.people.pop(); if (p.obj) scene.remove(p.obj); }
+    while (this.people.length > want) this.release(this.people.pop());
     while (this.people.length < want) {
       const ch = live[Math.floor(Math.random() * live.length)];
       const vertical = Math.random() < 0.5;
@@ -315,27 +366,40 @@ class Crowd {
         dir: vertical ? (Math.random() < 0.5 ? 0 : 2) : (Math.random() < 0.5 ? 1 : 3),
         speed: 1.2 + Math.random() * 0.8, phase: Math.random() * 10,
       };
-      // sidewalk: just outside the road edge
       if (vertical) { p.x = ch.cx * CHUNK + TILE / 2 + side * (TILE / 2 + 0.6); p.z = ch.cz * CHUNK + Math.random() * CHUNK; }
       else { p.z = ch.cz * CHUNK + TILE / 2 + side * (TILE / 2 + 0.6); p.x = ch.cx * CHUNK + Math.random() * CHUNK; }
-      if (S.anim) this.makeAnimated(p);
       this.people.push(p);
     }
+    this.lodT = 1e9;
   }
 
-  makeAnimated(p) {
-    const src = MODELS[p.key];
-    const obj = SkeletonUtils.clone(src.scene);
-    obj.scale.setScalar(2.2);
-    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    const mixer = new THREE.AnimationMixer(obj);
-    const clip = src.animations.find((a) => a.name === 'walk') ?? src.animations[0];
-    if (clip) { const a = mixer.clipAction(clip); a.time = Math.random() * clip.duration; a.play(); }
-    p.obj = obj; p.mixer = mixer;
-    scene.add(obj);
+  acquire(p) {
+    const list = this.free.get(p.key);
+    let rig = list?.pop();
+    if (!rig) {
+      const src = MODELS[p.key];
+      const obj = SkeletonUtils.clone(src.scene);
+      obj.scale.setScalar(2.2);
+      obj.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+      const mixer = new THREE.AnimationMixer(obj);
+      const clip = src.animations.find((a) => a.name === 'walk') ?? src.animations[0];
+      if (clip) { const a = mixer.clipAction(clip); a.time = Math.random() * clip.duration; a.play(); }
+      rig = { obj, mixer };
+    }
+    rig.obj.traverse((o) => { if (o.isMesh) o.castShadow = S.shadow > 0; });
+    scene.add(rig.obj);
+    p.rig = rig;
   }
 
-  update(dt, camPos) {
+  release(p) {
+    if (!p?.rig) return;
+    scene.remove(p.rig.obj);
+    if (!this.free.has(p.key)) this.free.set(p.key, []);
+    this.free.get(p.key).push(p.rig);
+    p.rig = null;
+  }
+
+  update(dt, focus) {
     const b = this.bounds;
     if (!b) return;
     const W = b.x1 - b.x0, D = b.z1 - b.z0;
@@ -344,34 +408,50 @@ class Crowd {
       p.x += dx * p.speed * dt; p.z += dz * p.speed * dt;
       if (p.x < b.x0) p.x += W; else if (p.x > b.x1) p.x -= W;
       if (p.z < b.z0) p.z += D; else if (p.z > b.z1) p.z -= D;
-      if (p.obj) {
-        p.obj.position.set(p.x, 0, p.z);
-        p.obj.rotation.y = Math.atan2(dx, dz);
-        // animate only people near the camera at full rate
-        const far = Math.abs(p.x - camPos.x) + Math.abs(p.z - camPos.z) > 70;
-        p.skip = far ? (p.skip ?? 0) + 1 : 0;
-        if (!far || p.skip % 3 === 0) p.mixer.update(far ? dt * 3 : dt);
+    }
+    // re-pick the detailed set a few times a second
+    this.lodT += dt;
+    const detail = S.anim ? S.detail : 0;
+    if (this.lodT > 0.25) {
+      this.lodT = 0;
+      for (const p of this.people) p.d2 = (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2;
+      const sorted = [...this.people].sort((a, c) => a.d2 - c.d2);
+      const near = new Set(sorted.slice(0, detail));
+      for (const p of this.people) {
+        if (near.has(p) && !p.rig) this.acquire(p);
+        else if (!near.has(p) && p.rig) this.release(p);
       }
     }
-    if (!S.anim) this.drawStatic();
+    for (const p of this.people) {
+      const [dx, dz] = DIRS[p.dir];
+      if (p.rig) {
+        p.rig.obj.position.set(p.x, 0, p.z);
+        p.rig.obj.rotation.y = Math.atan2(dx, dz);
+        p.rig.mixer.update(dt);
+      }
+      p.vis = !!p.rig || inView(p.x, p.z, 1.5);
+      if (p.vis) blob(p.x, p.z, 1.1, 1.1, 0);
+    }
+    this.drawFar();
   }
 
-  drawStatic() {
+  drawFar() {
     const byKey = new Map();
-    for (const p of this.people) { if (!byKey.has(p.key)) byKey.set(p.key, []); byKey.get(p.key).push(p); }
+    for (const p of this.people) if (!p.rig && p.vis) { if (!byKey.has(p.key)) byKey.set(p.key, []); byKey.get(p.key).push(p); }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(2.2, 2.2, 2.2), tmp = new THREE.Matrix4();
+    const now = performance.now();
     for (const key of PEOPLE) {
       const list = byKey.get(key) ?? [];
       let pool = this.pools.get(key);
       if (!pool || pool[0].instanceMatrix.count < list.length) {
         if (pool) for (const im of pool) { scene.remove(im); im.dispose(); }
-        // characters are skinned, so for the cheap mode use their mesh in bind pose
         const meshes = [];
         MODELS[key].scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
         pool = meshes.map((o) => {
           const im = new THREE.InstancedMesh(o.geometry, new THREE.MeshStandardMaterial({ map: o.material.map, roughness: 1 }), Math.max(64, list.length * 2));
           im.userData.local = o.matrixWorld.clone();
-          im.castShadow = true; im.frustumCulled = false;
+          im.castShadow = false; im.frustumCulled = false;
+          im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           scene.add(im);
           return im;
         });
@@ -379,8 +459,8 @@ class Crowd {
       }
       list.forEach((p, j) => {
         const [dx, dz] = DIRS[p.dir];
-        v.set(p.x, Math.abs(Math.sin(performance.now() / 180 + p.phase)) * 0.15, p.z);
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz));
+        v.set(p.x, Math.abs(Math.sin(now / 180 + p.phase)) * 0.15, p.z);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz) + Math.sin(now / 180 + p.phase) * 0.08);
         m.compose(v, q, s);
         for (const im of pool) im.setMatrixAt(j, tmp.multiplyMatrices(m, im.userData.local));
       });
@@ -388,7 +468,7 @@ class Crowd {
     }
   }
 
-  hideStatic() { for (const pool of this.pools.values()) for (const im of pool) im.count = 0; }
+  detailedCount() { return this.people.filter((p) => p.rig).length; }
 }
 
 // ---------------------------------------------------------------- player car (auto-drives around)
@@ -402,6 +482,16 @@ const traffic = new Traffic();
 const crowd = new Crowd();
 let liveKey = '';
 let live = [];
+let visKey = '';
+let visibleCount = 0;
+function updateVisibleChunks() {
+  const vis = live.filter(chunkInView);
+  const key = vis.map((c) => `${c.cx},${c.cz}`).join('|') + S.inst;
+  if (key === visKey) return;
+  visKey = key;
+  visibleCount = vis.length;
+  statics.setChunks(vis);
+}
 
 function updateStreaming(force = false) {
   const pcx = Math.floor(player.x / CHUNK), pcz = Math.floor(player.z / CHUNK);
@@ -414,7 +504,7 @@ function updateStreaming(force = false) {
     if (cx < 0 || cz < 0 || cx >= WORLD || cz >= WORLD) continue;
     live.push(chunkData(cx, cz));
   }
-  statics.setChunks(live);
+  visKey = '';
   traffic.sync(live);
   crowd.sync(live);
   updateFog();
@@ -452,8 +542,9 @@ function drawHud() {
   const cls = (f) => (f >= 55 ? 'good' : f >= 40 ? 'ok' : 'bad');
   const info = renderer.info.render;
   $('hud').innerHTML = `<b class="${cls(fps)}">${fps.toFixed(0)}</b> fps &nbsp; <span class="${cls(lo)}">low ${lo.toFixed(0)}</span><br>
-    blocks live ${live.length} / ${WORLD * WORLD}<br>
-    cars ${traffic.cars.length} · people ${crowd.people.length}<br>
+    blocks live ${live.length} · on screen ${visibleCount} / ${WORLD * WORLD}<br>
+    cars ${traffic.cars.length} · people ${crowd.people.length} (${crowd.detailedCount()} detailed)<br>
+    shadows ${['off', 'near', 'full'][S.shadow]}<br>
     draw calls ${info.calls} · tris ${(info.triangles / 1000).toFixed(0)}k<br>
     pixels ${renderer.getPixelRatio().toFixed(2)}x`;
 }
@@ -477,14 +568,20 @@ function frame(now) {
   playerObj.rotation.y = heading;
   updateStreaming();
 
-  traffic.update(dt);
-  crowd.update(dt, playerObj.position);
-
   // chase camera, high and a little behind (GTA style)
   const behind = new THREE.Vector3(-Math.sin(heading), 0, -Math.cos(heading)).multiplyScalar(S.cam * 0.55);
   const want = playerObj.position.clone().add(behind).add(new THREE.Vector3(0, S.cam, 0));
   camera.position.lerp(want, Math.min(1, dt * 3));
   camera.lookAt(playerObj.position.x, 0, playerObj.position.z);
+
+  updateFrustum();
+  updateVisibleChunks();
+  blobN = 0;
+  traffic.update(dt);
+  crowd.update(dt, playerObj.position);
+  blob(playerObj.position.x, playerObj.position.z, 2.2, 4.0, heading);
+  blobs.count = blobN;
+  blobs.instanceMatrix.needsUpdate = true;
 
   sun.position.set(playerObj.position.x - 30, 60, playerObj.position.z + 20);
   sun.target.position.copy(playerObj.position);
@@ -510,10 +607,16 @@ function bindToggle(id, key, onChange) {
   el.addEventListener('click', () => { S[key] = !S[key]; el.classList.toggle('on', S[key]); onChange?.(); });
 }
 function applySettings({ restream = false, people = false } = {}) {
-  renderer.shadowMap.enabled = S.shadows;
-  sun.castShadow = S.shadows;
+  renderer.shadowMap.enabled = S.shadow > 0;
+  sun.castShadow = S.shadow > 0;
+  const r = S.shadow === 2 ? 70 : 22;
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+  sun.shadow.camera.updateProjectionMatrix();
+  const size = S.shadow === 2 ? 2048 : 1024;
+  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  playerObj?.traverse((o) => { if (o.isMesh) o.castShadow = S.shadow > 0; });
   scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
-  if (people) { crowd.clearAll(); crowd.hideStatic(); }
+  if (people) { crowd.clearAll(); }
   if (restream) { statics.clear(); statics.groups.clear(); liveKey = ''; }
   updateStreaming(true);
   resize();
@@ -525,10 +628,15 @@ function setupUI() {
   bindSlider('peds', 'peds', (v) => v, () => updateStreaming(true));
   bindSlider('cam', 'cam', (v) => `${v}m`, updateFog);
   bindSlider('res', 'res', (v) => `${v}%`, resize);
-  bindToggle('tg-shadows', 'shadows', () => applySettings());
+  const shBtn = $('tg-shadows');
+  const shShow = () => { shBtn.textContent = `Shadows: ${['Off', 'Near', 'Full'][S.shadow]}`; shBtn.classList.toggle('on', S.shadow > 0); };
+  shBtn.addEventListener('click', () => { S.shadow = (S.shadow + 1) % 3; shShow(); applySettings({ people: true }); });
+  shShow();
+  bindSlider('detail', 'detail', (v) => v, () => { crowd.lodT = 1e9; });
   bindToggle('tg-anim', 'anim', () => applySettings({ people: true }));
   bindToggle('tg-inst', 'inst', () => applySettings({ restream: true }));
   bindToggle('tg-fog', 'fog', updateFog);
+  bindToggle('tg-cull', 'cull', () => { visKey = ''; });
   $('btn-min').addEventListener('click', () => {
     $('panel').classList.toggle('min');
     $('btn-min').textContent = $('panel').classList.contains('min') ? 'Settings' : 'Hide';
@@ -543,10 +651,10 @@ const bench = {
   start() {
     this.saved = { ...S };
     this.plan = [];
-    for (const shadows of [false, true]) {
-      for (const radius of [1, 2, 3, 4, 5]) {
+    for (const shadow of [0, 1]) {
+      for (const radius of [2, 3, 4, 5]) {
         for (const [cars, peds, label] of [[3, 4, 'light'], [6, 10, 'busy'], [12, 20, 'packed']]) {
-          this.plan.push({ radius, cars, peds, shadows, anim: true, inst: true, label });
+          this.plan.push({ radius, cars, peds, shadow, anim: true, inst: true, label, detail: 32 });
         }
       }
     }
@@ -561,7 +669,7 @@ const bench = {
     this.i++;
     if (this.i >= this.plan.length) return this.finish();
     const p = this.plan[this.i];
-    Object.assign(S, { radius: p.radius, cars: p.cars, peds: p.peds, shadows: p.shadows, anim: p.anim, inst: p.inst, res: 100 });
+    Object.assign(S, { radius: p.radius, cars: p.cars, peds: p.peds, shadow: p.shadow, anim: p.anim, inst: p.inst, detail: p.detail, res: 100 });
     applySettings({ people: true });
     this.t = 0; this.samples = [];
   },
@@ -569,7 +677,7 @@ const bench = {
     if (!this.running) return;
     this.t += dt;
     const p = this.plan[this.i];
-    $('bench').innerHTML = `Benchmark ${this.i + 1} / ${this.plan.length}<br><small>${p.radius * 2 + 1}×${p.radius * 2 + 1} blocks · ${p.label} · shadows ${p.shadows ? 'on' : 'off'}</small>`;
+    $('bench').innerHTML = `Benchmark ${this.i + 1} / ${this.plan.length}<br><small>${p.radius * 2 + 1}×${p.radius * 2 + 1} blocks · ${p.label} · shadows ${p.shadow ? 'near' : 'off'}</small>`;
     if (this.t < 900) return;          // let it settle
     this.samples.push(dt);
     if (this.t > 3600) {
@@ -585,10 +693,10 @@ const bench = {
     applySettings({ people: true });
     const rows = this.results.map((r) => {
       const pass = r.fps >= 55 && r.low >= 40;
-      return `<tr><td>${r.radius * 2 + 1}×${r.radius * 2 + 1}</td><td>${r.label}</td><td>${r.shadows ? 'on' : 'off'}</td>
+      return `<tr><td>${r.radius * 2 + 1}×${r.radius * 2 + 1}</td><td>${r.label}</td><td>${r.shadow ? 'near' : 'off'}</td>
         <td class="${pass ? 'pass' : 'fail'}">${r.fps.toFixed(0)}</td><td>${r.low.toFixed(0)}</td><td>${r.calls}</td></tr>`;
     }).join('');
-    const best = (sh) => this.results.filter((r) => r.shadows === sh && r.fps >= 55 && r.low >= 40)
+    const best = (sh) => this.results.filter((r) => r.shadow === sh && r.fps >= 55 && r.low >= 40)
       .sort((a, b) => b.radius * 100 + b.cars - (a.radius * 100 + a.cars))[0];
     const fmt = (r) => (r ? `${r.radius * 2 + 1}×${r.radius * 2 + 1} blocks, ${r.label} traffic` : 'nothing passed');
     const gl = renderer.getContext();
@@ -597,13 +705,14 @@ const bench = {
     const text = [
       `Device: ${navigator.userAgent}`,
       `Screen: ${screen.width}x${screen.height} @${devicePixelRatio}x  GPU: ${gpu}`,
-      `Best at 60fps, shadows off: ${fmt(best(false))}`,
-      `Best at 60fps, shadows on: ${fmt(best(true))}`,
-      ...this.results.map((r) => `${r.radius * 2 + 1}x${r.radius * 2 + 1} ${r.label} sh:${r.shadows ? 1 : 0} fps:${r.fps.toFixed(0)} low:${r.low.toFixed(0)} calls:${r.calls}`),
+      `Test v2 (detailed people near player only, blob shadows, view culling)`,
+      `Best at 60fps, shadows off: ${fmt(best(0))}`,
+      `Best at 60fps, shadows near: ${fmt(best(1))}`,
+      ...this.results.map((r) => `${r.radius * 2 + 1}x${r.radius * 2 + 1} ${r.label} sh:${r.shadow} fps:${r.fps.toFixed(0)} low:${r.low.toFixed(0)} calls:${r.calls}`),
     ].join('\n');
     $('results').style.display = 'block';
     $('results').innerHTML = `<h2>Results</h2>
-      <p>Smooth 60 fps with shadows <b>off</b>: <b>${fmt(best(false))}</b><br>with shadows <b>on</b>: <b>${fmt(best(true))}</b></p>
+      <p>Smooth 60 fps with shadows <b>off</b>: <b>${fmt(best(0))}</b><br>with <b>near</b> shadows: <b>${fmt(best(1))}</b></p>
       <table><tr><th>Live area</th><th>Traffic</th><th>Shadows</th><th>FPS</th><th>Low</th><th>Draws</th></tr>${rows}</table>
       <p style="margin:8px 0">Copy this and paste it back to Claude:</p>
       <pre id="res-text">${text}</pre>

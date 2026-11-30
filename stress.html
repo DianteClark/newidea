@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>City Stress Test</title>
+  <title>City Stress Test v2</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { position: fixed; inset: 0; overflow: hidden; background: #8fb7d6; touch-action: none;
@@ -49,7 +49,7 @@
   <div id="bench"></div>
   <div id="panel">
     <div class="head">
-      <div class="title">City stress test</div>
+      <div class="title">City stress test v2</div>
       <button class="btn go" id="btn-bench">Run benchmark</button>
       <button class="btn" id="btn-min">Hide</button>
     </div>
@@ -57,6 +57,7 @@
       <div class="row"><label>Live radius (blocks)</label><input type="range" id="radius" min="1" max="6" value="2"><span class="val" id="radius-v"></span></div>
       <div class="row"><label>Cars per block</label><input type="range" id="cars" min="0" max="16" value="4"><span class="val" id="cars-v"></span></div>
       <div class="row"><label>People per block</label><input type="range" id="peds" min="0" max="24" value="6"><span class="val" id="peds-v"></span></div>
+      <div class="row"><label>Detailed people</label><input type="range" id="detail" min="0" max="64" step="4" value="32"><span class="val" id="detail-v"></span></div>
       <div class="row"><label>Camera height</label><input type="range" id="cam" min="14" max="90" value="34"><span class="val" id="cam-v"></span></div>
       <div class="row"><label>Resolution</label><input type="range" id="res" min="50" max="100" step="25" value="100"><span class="val" id="res-v"></span></div>
       <div class="toggles">
@@ -64,6 +65,7 @@
         <button class="tg on" id="tg-anim">Animated people</button>
         <button class="tg on" id="tg-inst">Instancing</button>
         <button class="tg on" id="tg-fog">Fog</button>
+        <button class="tg on" id="tg-cull">View culling</button>
       </div>
     </div>
   </div>
