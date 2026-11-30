@@ -1,6 +1,7 @@
 // DOM overlay: bottom bars, build/storage sheet, toasts.
 import { CATEGORIES, ITEMS, ITEM_BY_ID } from './catalog.js';
 import { thumbnail } from './thumbs.js';
+import { onTap } from '../core/tap.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,7 +14,7 @@ export class UI {
   }
 
   wire() {
-    const tap = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); this.haptic(8); fn(); });
+    const tap = (id, fn) => onTap($(id), fn);
     tap('btn-build', () => this.openSheet(this.tab === 'storage' ? CATEGORIES[0].id : this.tab));
     tap('btn-storage', () => this.openSheet('storage'));
     tap('btn-sheet-close', () => this.closeSheet());
@@ -84,7 +85,7 @@ export class UI {
         const n = Object.values(this.base.storage).reduce((a, b) => a + b, 0);
         if (n) b.textContent += ` (${n})`;
       }
-      b.addEventListener('click', () => { this.haptic(5); this.tab = c.id; this.renderTabs(); this.renderGrid(); });
+      onTap(b, () => { this.tab = c.id; this.renderTabs(); this.renderGrid(); }, { vib: 5 });
       tabs.appendChild(b);
       if (c.id === this.tab) requestAnimationFrame(() => b.scrollIntoView({ inline: 'center', block: 'nearest' }));
     }
@@ -126,8 +127,7 @@ export class UI {
         c.textContent = `×${count}`;
         card.appendChild(c);
       }
-      card.addEventListener('click', () => {
-        this.haptic(10);
+      onTap(card, () => {
         this.builder.startPlace(item.id, this.tab === 'storage' ? 'storage' : 'catalog');
       });
       grid.appendChild(card);

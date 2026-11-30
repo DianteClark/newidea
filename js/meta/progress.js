@@ -11,6 +11,8 @@ state.stars ??= {};                   // levelId -> best stars (1-3)
 state.lives ??= MAX_LIVES;
 state.lifeTs ??= Date.now();          // when the next life started regenerating
 state.res ??= Object.fromEntries(RES.map((r) => [r, 0]));
+// One-time refill: lives lost to the old 'board stays locked' bug
+if (!state.refill1) { state.lives = MAX_LIVES; state.lifeTs = Date.now(); state.refill1 = true; Save.set('progress', state); }
 for (const r of RES) state.res[r] ??= 0;
 
 const listeners = new Set();

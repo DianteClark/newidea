@@ -5,6 +5,7 @@ import { sprites, buildSprites, RES_STYLE } from './sprites.js';
 import { Progress } from '../meta/progress.js';
 import { Modal, iconURL, goalIconURL } from '../meta/modal.js';
 import { Sfx, haptic } from '../core/audio.js';
+import { onTap } from '../core/tap.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,7 +21,7 @@ export class PuzzleScreen {
       topInset: () => $('pz-top').getBoundingClientRect().bottom + 12,
       bottomInset: () => 28 + this.safeBottom(),
     });
-    $('btn-pz-quit').addEventListener('click', () => this.askQuit());
+    onTap($('btn-pz-quit'), () => this.askQuit());
   }
 
   safeBottom() {

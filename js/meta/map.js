@@ -3,6 +3,7 @@ import { Progress, MAX_LIVES, fmtTime } from './progress.js';
 import { Modal, goalIconURL, goalLabel } from './modal.js';
 import { thumbnail } from '../base/thumbs.js';
 import { ITEM_BY_ID } from '../base/catalog.js';
+import { onTap } from '../core/tap.js';
 
 const $ = (id) => document.getElementById(id);
 const STEP = 96;          // vertical px between nodes
@@ -13,7 +14,7 @@ export class MapScreen {
     this.levels = batches.flatMap((b) => b.levels);
     this.onPlay = onPlay;
     this.onBack = onBack;
-    $('btn-map-back').addEventListener('click', () => this.onBack());
+    onTap($('btn-map-back'), () => this.onBack());
     Progress.onChange(() => this.visible && this.renderLives());
     setInterval(() => this.visible && this.renderLives(), 1000);
   }
@@ -82,7 +83,7 @@ export class MapScreen {
       node.innerHTML = state === 'locked'
         ? `<span class="num">${lv.id}</span>`
         : `<span class="num">${lv.id}</span>${state === 'done' ? `<span class="nstars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span>` : ''}`;
-      node.addEventListener('click', () => state !== 'locked' && this.showLevel(lv));
+      onTap(node, () => { if (state !== 'locked') this.showLevel(lv); });
       path.appendChild(node);
     });
 
@@ -130,6 +131,7 @@ export class MapScreen {
     const goalHtml = goals.map((g) => `<div class="loot"><img src="${goalIconURL(g)}" alt=""><b>${g.n}</b><small>${goalLabel(g)}${multi ? ` · B${g.board + 1}` : ''}</small></div>`).join('');
     const lives = Progress.lives();
     Modal.show({
+      dismissable: true,
       title: `Level ${lv.id}`,
       html: `<div class="lv-name">${lv.name}</div>
              ${lv.intro ? `<p class="intro">${lv.intro}</p>` : ''}

@@ -13,6 +13,7 @@ import { Progress, MAX_LIVES, fmtTime } from './meta/progress.js';
 import { iconURL } from './meta/modal.js';
 import { RES } from './puzzle/engine.js';
 import './core/audio.js';
+import { onTap, reportError } from './core/tap.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,13 +21,13 @@ const $ = (id) => document.getElementById(id);
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
   document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', (e) => {
-  if (!e.target.closest('#sheet-grid, #sheet-tabs')) e.preventDefault();
+  if (!e.target.closest('#sheet-grid, #sheet-tabs, #map-scroll')) e.preventDefault();
 }, { passive: false });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 let lastTouchEnd = 0;
 document.addEventListener('touchend', (e) => {
   const now = Date.now();
-  if (now - lastTouchEnd < 300 && !e.target.closest('button')) e.preventDefault();
+  if (now - lastTouchEnd < 300 && !e.target.closest('button, #map-scroll, #sheet, #modal')) e.preventDefault();
   lastTouchEnd = now;
 }, { passive: false });
 
@@ -54,7 +55,7 @@ async function boot() {
     onDragEnd: (x, y, c) => builder.onDragEnd(x, y, c),
   }, () => base.bounds());
 
-  $('btn-rotate-cam').addEventListener('click', () => { view.rotateStep(1); setTimeout(() => base.save(), 400); });
+  onTap($('btn-rotate-cam'), () => { view.rotateStep(1); setTimeout(() => base.save(), 400); });
 
   // Persist camera after gestures settle
   view.canvas.addEventListener('pointerup', () => base.save());
@@ -84,7 +85,7 @@ async function boot() {
     onPlay: (lv) => { map.close(); puzzle.open(lv); },
     onBack: showCamp,
   });
-  $('btn-scavenge').addEventListener('click', () => { ui.haptic(10); hideCamp(); map.open(); });
+  onTap($('btn-scavenge'), () => { hideCamp(); map.open(); });
 
   // ---------- Camp HUD: lives + resources ----------
   function renderCampHud() {
@@ -109,7 +110,7 @@ async function boot() {
 }
 
 boot().catch((e) => {
-  console.error(e);
+  reportError(e);
   $('loader-text').textContent = 'Something went wrong loading the camp. Close and reopen the app to retry.';
 });
 

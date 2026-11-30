@@ -2,6 +2,7 @@
 import { sprites, buildSprites } from '../puzzle/sprites.js';
 import { RES } from '../puzzle/engine.js';
 import { Sfx } from '../core/audio.js';
+import { onTap } from '../core/tap.js';
 
 const $ = (id) => document.getElementById(id);
 const urlCache = new Map();
@@ -34,8 +35,13 @@ export function goalLabel(g) {
   return g.type === 'collect' ? g.res[0].toUpperCase() + g.res.slice(1) : names[g.type];
 }
 
+document.getElementById('modal').addEventListener('click', (e) => {
+  if (e.target.id === 'modal' && Modal.dismissable) Modal.hide();
+});
+
 export const Modal = {
-  show({ title, html, buttons = [], onClose }) {
+  show({ title, html, buttons = [], onClose, dismissable = false }) {
+    this.dismissable = dismissable;
     const card = $('modal-card');
     card.innerHTML = `<h2>${title}</h2><div class="modal-body">${html}</div><div class="modal-buttons"></div>`;
     const row = card.querySelector('.modal-buttons');
@@ -44,14 +50,14 @@ export const Modal = {
       el.className = 'm-btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '');
       el.innerHTML = b.label;
       el.disabled = !!b.disabled;
-      el.addEventListener('click', (e) => { e.stopPropagation(); Sfx.play('click', { vol: 0.6 }); b.onClick?.(); });
+      onTap(el, () => b.onClick?.());
       row.appendChild(el);
     }
     this.onClose = onClose;
     $('modal').classList.remove('hidden');
     card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
     // stars chime in one by one
-    card.querySelectorAll('.star.on').forEach((st, i) => Sfx.later(150 + i * 150, 'star', { vol: 0.6, rate: 1 + i * 0.12 }));
+    try { card.querySelectorAll('.star.on').forEach((st, i) => Sfx.later(150 + i * 150, 'star', { vol: 0.6, rate: 1 + i * 0.12 })); } catch (_) {}
   },
   hide() {
     $('modal').classList.add('hidden');
