@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover lets the game draw under the notch / home bar; we pad with safe-area insets -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>New Idea</title>
+  <meta name="description" content="A mobile web game.">
+  <meta name="theme-color" content="#0b0b12">
+
+  <!-- Home-screen web app (iOS + Android) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="New Idea">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" aria-label="Game"></canvas>
+
+    <!-- HTML overlay layer for menus/HUD (crisper text than canvas, easy to style) -->
+    <div id="ui">
+      <div id="hud" class="hidden">
+        <div id="hud-left"></div>
+        <div id="hud-right">
+          <button id="btn-pause" class="icon-btn" aria-label="Pause">II</button>
+        </div>
+      </div>
+
+      <div id="screen-loading" class="screen">
+        <div class="loader-bar"><div id="loader-fill"></div></div>
+        <p id="loader-text">Loading…</p>
+      </div>
+
+      <div id="screen-title" class="screen hidden">
+        <h1>New Idea</h1>
+        <button id="btn-play" class="big-btn">Tap to Play</button>
+      </div>
+
+      <div id="screen-pause" class="screen hidden">
+        <h2>Paused</h2>
+        <button id="btn-resume" class="big-btn">Resume</button>
+        <button id="btn-quit" class="big-btn secondary">Quit</button>
+      </div>
+
+      <div id="rotate-hint" class="screen hidden">
+        <p>Rotate your phone</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/assets.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
