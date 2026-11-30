@@ -11,7 +11,7 @@ The base is a complete game on its own. The puzzles feed it, the way Gardenscape
 - **Help is added, never removed.** Struggling players get quiet assistance. Strong players are never handicapped.
 - **Nothing is ever permanently lost.** Breaches damage buildings and cost supplies, but never wipe the base.
 - **No punishment for being away.** Night only starts when the player taps **End Day**.
-- **Endless growth.** Land expansion, building upgrade tiers, growing survivor population, generated puzzle levels and scaling hordes.
+- **Endless growth.** Land expansion, building upgrade tiers, growing survivor population, scaling hordes, and new handmade stage batches.
 
 ## Core loop
 1. **Day:** build, move and upgrade on the grid; collect from production buildings; assign defenders.
@@ -82,7 +82,14 @@ Each hero gives a **base perk** and a **puzzle power**.
 - **Blockers:** zombies shamble onto the board (clear them with adjacent ammo matches); crates, rubble, barbed wire, infection.
 - **Goals:** collect X of a resource, clear zombies, rescue a hero, survive N turns.
 - **Lives:** 5 maximum, and one regenerates every 30 minutes. A life is lost only on a failed run. The Infirmary and the Medic hero raise the maximum and speed up regeneration.
-- **Mission map:** hand-designed levels first, then generated levels so the puzzles never run out. Story missions with hero rescues are spread across the map.
+- **Mission map:** every stage is handmade, released in batches (Gardenscapes-style). Story missions with hero rescues are spread across the map.
+
+### Stage features (added batch by batch)
+- **Multi-board stages:** two or more boards in one stage; the player switches between them and must complete the goals on every board. Tiles can fall from one board into the next.
+- **Portals:** tiles entering one portal drop out of its paired portal elsewhere on the board.
+- **Board shapes:** holes, irregular layouts, conveyor belts that shift rows each move.
+- **Obstacles (introduced gradually):** crates (1–3 layers), rubble, barbed wire (locks a tile), infection (spreads if not cleared), zombies (walk a step each turn), boarded doors (open after N matches nearby), generators (power portals or conveyors), lockers (hold a hidden reward).
+- **Stage format:** each stage is a JSON file (boards, layout, goals, moves, obstacle placement, portal pairs), so new batches are added without code changes.
 
 ## Quiet assistance
 | Trigger | Help |
@@ -106,5 +113,5 @@ The Kenney All-in-1 pack (CC0), from the `Kenney` GitHub release.
 2. **Scavenging match-3:** resource tiles flow into storage; lives
 3. **Economy:** costs, production buildings, storage caps, crafting tiers
 4. **Nights:** zombie pathing, wall damage, defenders, dawn report
-5. **Heroes, missions, map:** procedural levels
+5. **Heroes, missions, map:** first handmade stage batch, multi-board stages, portals
 6. **Polish:** audio, lighting, tutorial, quiet assistance, balancing
