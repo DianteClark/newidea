@@ -85,11 +85,28 @@ Each hero gives a **base perk** and a **puzzle power**.
 - **Mission map:** every stage is handmade, released in batches (Gardenscapes-style). Story missions with hero rescues are spread across the map.
 
 ### Stage features (added batch by batch)
-- **Multi-board stages:** two or more boards in one stage; the player switches between them and must complete the goals on every board. Tiles can fall from one board into the next.
+- **Multi-board stages:** two or more boards in one stage, played in order. Finishing a board's goals slides in the next board; moves carry over. Every board must be completed.
 - **Portals:** tiles entering one portal drop out of its paired portal elsewhere on the board.
 - **Board shapes:** holes, irregular layouts, conveyor belts that shift rows each move.
 - **Obstacles (introduced gradually):** crates (1–3 layers), rubble, barbed wire (locks a tile), infection (spreads if not cleared), zombies (walk a step each turn), boarded doors (open after N matches nearby), generators (power portals or conveyors), lockers (hold a hidden reward).
-- **Stage format:** each stage is a JSON file (boards, layout, goals, moves, obstacle placement, portal pairs), so new batches are added without code changes.
+- **Stage format:** each batch is one JSON file in `assets/levels/`, generated from ASCII layouts in `tools/build_levels.py`. New batches need no code changes.
+- **Balancing:** `node tools/bot.mjs assets/levels/batch-01.json 30` plays every level with a greedy bot; `CASUAL=0.5` makes it pick random moves half the time, closer to a casual player. Target casual win rates: ~95% for tutorial levels, 60–85% mid-batch, 35–55% for the batch finale.
+
+### Specials (batch 1)
+| Make it | Special | Effect |
+|---|---|---|
+| 4 in a row | Rocket | Clears its row or column (direction of the match) |
+| L or T shape | Grenade | Blasts a 5×5 area (corners excluded) |
+| 5 in a row | Flare | Clears every tile of the most common type, or of the type it's swapped with |
+| Rocket + Rocket | | Row **and** column |
+| Rocket + Grenade | | Three rows and three columns |
+| Grenade + Grenade | | 7×7 blast |
+| Flare + Rocket / Grenade | | Every tile of that type becomes one and fires |
+| Flare + Flare | | Clears the whole board |
+Specials can also be tapped to fire (costs a move). Leftover moves at the end become rockets for bonus loot.
+
+### Batch 1 — The Outskirts (levels 1–20)
+Introduces in order: matching (1), rockets (2), grenades (3), crates (4), 2-hit crates (5), barbed wire (6), goo (7), zombies (8), ammo (9), survivors (10), broken ground / diagonal falling (11), thick goo (12), tough zombies (13), wire mazes (14), portals (15), portal rescue (16), fortress crates (17), outbreak (18), two boards (19), finale (20).
 
 ## Quiet assistance
 | Trigger | Help |

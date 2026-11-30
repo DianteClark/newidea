@@ -29,6 +29,16 @@ js/base/builder.js     placing, painting lines, selecting, moving, storing
 js/base/controls.js    touch gestures: pan, pinch, tap, drag
 js/base/ui.js          build sheet, action bars, toasts
 js/base/thumbs.js      auto-rendered item thumbnails
+js/puzzle/engine.js    match-3 rules (pure logic, also runs in Node)
+js/puzzle/renderer.js  board drawing, animations, swipe input
+js/puzzle/sprites.js   tile art rendered from the 3D models
+js/puzzle/puzzle.js    level flow: HUD, goals, hints, win/lose
+js/meta/progress.js    lives, resources, unlocked levels
+js/meta/map.js         mission map
+js/meta/modal.js       popups
+assets/levels/         level batches (JSON)
+tools/build_levels.py  level layouts (ASCII) -> JSON
+tools/bot.mjs          bot that plays every level to check difficulty
 assets/models/         Kenney 3D kits (survival, graveyard, town)
 assets/ui/icons/       Kenney UI icons
 ```

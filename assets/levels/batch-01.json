@@ -1,0 +1,915 @@
+{
+ "batch": 1,
+ "name": "The Outskirts",
+ "levels": [
+  {
+   "id": 1,
+   "name": "First Haul",
+   "moves": 16,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "collect",
+       "res": "wood",
+       "n": 30
+      }
+     ]
+    }
+   ],
+   "intro": "Swipe to swap two supplies. Line up 3 or more of the same kind to collect them."
+  },
+  {
+   "id": 2,
+   "name": "Stockpile",
+   "moves": 18,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water"
+   ],
+   "boards": [
+    {
+     "layout": [
+      "# . . . . . . #",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      "# . . . . . . #"
+     ],
+     "goals": [
+      {
+       "type": "collect",
+       "res": "wood",
+       "n": 30
+      },
+      {
+       "type": "collect",
+       "res": "stone",
+       "n": 30
+      }
+     ]
+    }
+   ],
+   "intro": "Match 4 in a row to make a Rocket. Swipe or tap it to clear a whole line."
+  },
+  {
+   "id": 3,
+   "name": "Scrap Run",
+   "moves": 20,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      "# # . . . . # #",
+      "# . . . . . . #",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      "# . . . . . . #",
+      "# # . . . . # #"
+     ],
+     "goals": [
+      {
+       "type": "collect",
+       "res": "scrap",
+       "n": 25
+      },
+      {
+       "type": "collect",
+       "res": "water",
+       "n": 25
+      }
+     ]
+    }
+   ],
+   "intro": "Match in an L or T shape to make a Grenade that blasts everything around it."
+  },
+  {
+   "id": 4,
+   "name": "Supply Crates",
+   "moves": 22,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      "c1 . . . . . . c1",
+      "c1 c1 . c1 c1 . c1 c1",
+      "c1 c1 c1 c1 c1 c1 c1 c1"
+     ],
+     "goals": [
+      {
+       "type": "crate"
+      }
+     ]
+    }
+   ],
+   "intro": "Crates block the way. Make matches next to them to break them open."
+  },
+  {
+   "id": 5,
+   "name": "Heavy Crates",
+   "moves": 22,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". c2 c2 . . c2 c2 .",
+      ". c2 c2 . . c2 c2 .",
+      ". . . . . . . .",
+      "c1 . c1 . . c1 . c1",
+      ". . . . . . . .",
+      "c1 c1 c1 c1 c1 c1 c1 c1"
+     ],
+     "goals": [
+      {
+       "type": "crate"
+      }
+     ]
+    }
+   ],
+   "intro": "Some crates take two hits."
+  },
+  {
+   "id": 6,
+   "name": "Barbed Wire",
+   "moves": 24,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      "w . . . . . . w",
+      ". w . . . . w .",
+      ". . w . . w . .",
+      ". . . w w . . .",
+      ". . . w w . . .",
+      ". . w . . w . .",
+      ". w . . . . w .",
+      "w . . . . . . w"
+     ],
+     "goals": [
+      {
+       "type": "wire"
+      }
+     ]
+    }
+   ],
+   "intro": "Wired supplies are stuck in place. Match them to cut them free."
+  },
+  {
+   "id": 7,
+   "name": "Goo Spill",
+   "moves": 20,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". g1 . . . . g1 .",
+      ". . g1 g1 g1 g1 . .",
+      ". g1 g1 g1 g1 g1 g1 .",
+      ". g1 g1 g1 g1 g1 g1 .",
+      ". . g1 g1 g1 g1 . .",
+      ". g1 . . . . g1 .",
+      "g1 g1 . . . . g1 g1"
+     ],
+     "goals": [
+      {
+       "type": "goo"
+      }
+     ]
+    }
+   ],
+   "intro": "Zombie goo! Make matches on top of it to scrub it away."
+  },
+  {
+   "id": 8,
+   "name": "Walkers",
+   "moves": 20,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". z1 . . . . z1 .",
+      ". . . . . . . .",
+      ". . . z1 z1 . . .",
+      ". . . . . . . .",
+      "z1 . . . . . . z1",
+      ". z1 . . . . z1 .",
+      ". . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "zombie"
+      },
+      {
+       "type": "collect",
+       "res": "food",
+       "n": 35
+      }
+     ]
+    }
+   ],
+   "intro": "Zombies! Take them down with matches next to them, or with Rockets and Grenades."
+  },
+  {
+   "id": 9,
+   "name": "Barricade",
+   "moves": 22,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "ammo"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      "c1 w . c1 w c1 . w",
+      "w c1 . w c1 w . c1",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "crate"
+      },
+      {
+       "type": "wire"
+      },
+      {
+       "type": "collect",
+       "res": "ammo",
+       "n": 32
+      }
+     ]
+    }
+   ],
+   "intro": "Ammo! You will need plenty of it to hold off the horde."
+  },
+  {
+   "id": 10,
+   "name": "Survivors",
+   "moves": 24,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . S . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "survivor",
+       "n": 4
+      }
+     ],
+     "survivors": {
+      "total": 4,
+      "max": 2
+     }
+    }
+   ],
+   "intro": "Survivors need rescuing! Clear the way below them so they reach the bottom of the board."
+  },
+  {
+   "id": 11,
+   "name": "Broken Ground",
+   "moves": 22,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      "# # . . . . # #",
+      "# . . . . . . #",
+      ". . . . . . . .",
+      ". . . # # . . .",
+      ". . . # # . . .",
+      ". g1 g1 . . g1 g1 .",
+      "# g1 g1 . . g1 g1 #",
+      "# # . . . . # #"
+     ],
+     "goals": [
+      {
+       "type": "goo"
+      },
+      {
+       "type": "collect",
+       "res": "water",
+       "n": 25
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Thick Goo",
+   "moves": 24,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". g1 . . . . g1 .",
+      ". . g2 g2 g2 g2 . .",
+      ". g1 g2 g2 g2 g2 g1 .",
+      ". g1 g2 g2 g2 g2 g1 .",
+      ". . g2 g2 g2 g2 . .",
+      ". g1 . . . . g1 .",
+      ". . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "goo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Zombie Pack",
+   "moves": 16,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . . .",
+      ". z2 . . . . . z2 .",
+      ". . . . . . . . .",
+      ". . . z2 . z2 . . .",
+      ". . z1 . z2 . z1 . .",
+      ". . . z2 . z2 . . .",
+      ". . . . . . . . .",
+      ". z2 . . . . . z2 .",
+      ". . . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "zombie"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "Wire Maze",
+   "moves": 24,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "scrap",
+    "ammo"
+   ],
+   "boards": [
+    {
+     "layout": [
+      "c1 . w . . w . c1",
+      ". . w . . w . .",
+      "w w . c1 c1 . w w",
+      ". . . c1 c1 . . .",
+      ". . . c1 c1 . . .",
+      "w w . c1 c1 . w w",
+      ". . w . . w . .",
+      "c1 . w . . w . c1"
+     ],
+     "goals": [
+      {
+       "type": "wire"
+      },
+      {
+       "type": "crate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "The Tunnel",
+   "moves": 26,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      "# # # # # # # # #",
+      "g1 g1 g1 g1 g1 g1 g1 g1 g1",
+      ". g1 . . . . . g1 .",
+      ". g1 . . . . . g1 .",
+      "g1 g1 g1 g1 g1 g1 g1 g1 g1"
+     ],
+     "goals": [
+      {
+       "type": "goo"
+      }
+     ],
+     "portals": [
+      [
+       0,
+       3,
+       8,
+       5
+      ],
+      [
+       1,
+       3,
+       7,
+       5
+      ],
+      [
+       2,
+       3,
+       6,
+       5
+      ],
+      [
+       3,
+       3,
+       5,
+       5
+      ],
+      [
+       4,
+       3,
+       4,
+       5
+      ],
+      [
+       5,
+       3,
+       3,
+       5
+      ],
+      [
+       6,
+       3,
+       2,
+       5
+      ],
+      [
+       7,
+       3,
+       1,
+       5
+      ],
+      [
+       8,
+       3,
+       0,
+       5
+      ]
+     ]
+    }
+   ],
+   "intro": "Portals! Supplies that drop into a portal come out the other side."
+  },
+  {
+   "id": 16,
+   "name": "Underpass",
+   "moves": 30,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      "# . . . S . . . #",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      "# # . . . . . # #",
+      "# # # # # # # # #",
+      ". . c1 . . . c1 . .",
+      ". . . . . . . . .",
+      ". . . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "survivor",
+       "n": 3
+      },
+      {
+       "type": "crate"
+      }
+     ],
+     "portals": [
+      [
+       2,
+       4,
+       2,
+       6
+      ],
+      [
+       3,
+       4,
+       3,
+       6
+      ],
+      [
+       4,
+       4,
+       4,
+       6
+      ],
+      [
+       5,
+       4,
+       5,
+       6
+      ],
+      [
+       6,
+       4,
+       6,
+       6
+      ],
+      [
+       0,
+       3,
+       0,
+       6
+      ],
+      [
+       1,
+       3,
+       1,
+       6
+      ],
+      [
+       7,
+       3,
+       7,
+       6
+      ],
+      [
+       8,
+       3,
+       8,
+       6
+      ]
+     ],
+     "survivors": {
+      "total": 3,
+      "max": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name": "Fortress",
+   "moves": 24,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . c1 c1 c1 c1 c1 . .",
+      ". . c1 c2 c2 c2 c1 . .",
+      ". . c1 c2 c3 c2 c1 . .",
+      ". . c1 c2 c2 c2 c1 . .",
+      ". . c1 c1 c1 c1 c1 . .",
+      ". . . . . . . . .",
+      ". . . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "crate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "name": "Outbreak",
+   "moves": 22,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "ammo"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . . .",
+      ". g1 g1 g1 . g1 g1 g1 .",
+      ". g1 z2 g1 . g1 z2 g1 .",
+      ". g1 g1 g1 . g1 g1 g1 .",
+      ". . . . . . . . .",
+      ". g1 g1 g1 . g1 g1 g1 .",
+      ". g1 z2 g1 . g1 z2 g1 .",
+      ". g1 g1 g1 . g1 g1 g1 .",
+      ". . . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "zombie"
+      },
+      {
+       "type": "goo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "Two Fronts",
+   "moves": 36,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "scrap"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      "c1 . c1 c1 c1 c1 . c1",
+      "c1 c1 c1 c1 c1 c1 c1 c1",
+      "c1 c1 c1 c1 c1 c1 c1 c1"
+     ],
+     "goals": [
+      {
+       "type": "crate"
+      }
+     ]
+    },
+    {
+     "layout": [
+      ". . . . . . . .",
+      ". g1 g1 . . g1 g1 .",
+      ". g1 g1 . . g1 g1 .",
+      ". . . . . . . .",
+      ". . . . . . . .",
+      ". g1 g1 . . g1 g1 .",
+      ". g1 g1 . . g1 g1 .",
+      ". . . . . . . ."
+     ],
+     "goals": [
+      {
+       "type": "goo"
+      },
+      {
+       "type": "collect",
+       "res": "food",
+       "n": 20
+      }
+     ]
+    }
+   ],
+   "intro": "Two boards! Finish the first board to move on to the second. Your moves carry over."
+  },
+  {
+   "id": 20,
+   "name": "Last Stand",
+   "moves": 48,
+   "colors": [
+    "wood",
+    "stone",
+    "food",
+    "water",
+    "ammo"
+   ],
+   "boards": [
+    {
+     "layout": [
+      ". . . . . . . . .",
+      ". w . w . w . w .",
+      ". . . . . . . . .",
+      "z1 . z1 . z1 . z1 . z1",
+      ". . . . . . . . .",
+      ". w . w . w . w .",
+      ". . . . . . . . .",
+      "c1 c1 c1 c1 c1 c1 c1 c1 c1"
+     ],
+     "goals": [
+      {
+       "type": "wire"
+      },
+      {
+       "type": "zombie"
+      },
+      {
+       "type": "crate"
+      }
+     ]
+    },
+    {
+     "layout": [
+      "# . . . S . . . #",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      ". . . . . . . . .",
+      "# # # # # # # # #",
+      ". g1 . g1 . g1 . g1 .",
+      ". . . . . . . . .",
+      "g1 . g1 . g1 . g1 . g1"
+     ],
+     "goals": [
+      {
+       "type": "survivor",
+       "n": 3
+      },
+      {
+       "type": "goo"
+      }
+     ],
+     "portals": [
+      [
+       0,
+       3,
+       0,
+       5
+      ],
+      [
+       1,
+       3,
+       1,
+       5
+      ],
+      [
+       2,
+       3,
+       2,
+       5
+      ],
+      [
+       3,
+       3,
+       3,
+       5
+      ],
+      [
+       4,
+       3,
+       4,
+       5
+      ],
+      [
+       5,
+       3,
+       5,
+       5
+      ],
+      [
+       6,
+       3,
+       6,
+       5
+      ],
+      [
+       7,
+       3,
+       7,
+       5
+      ],
+      [
+       8,
+       3,
+       8,
+       5
+      ]
+     ],
+     "survivors": {
+      "total": 3,
+      "max": 2
+     }
+    }
+   ]
+  }
+ ]
+}

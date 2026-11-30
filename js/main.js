@@ -6,6 +6,12 @@ import { Controls } from './base/controls.js';
 import { preloadModels } from './base/models.js';
 import { Builder } from './base/builder.js';
 import { UI } from './base/ui.js';
+import { PUZZLE_MODELS } from './puzzle/sprites.js';
+import { PuzzleScreen } from './puzzle/puzzle.js';
+import { MapScreen } from './meta/map.js';
+import { Progress, MAX_LIVES, fmtTime } from './meta/progress.js';
+import { iconURL } from './meta/modal.js';
+import { RES } from './puzzle/engine.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,7 +33,10 @@ async function boot() {
   const view = new View($('scene'));
   const terrain = new Terrain(view);
 
-  await preloadModels((p) => { $('loader-fill').style.width = `${Math.round(p * 100)}%`; });
+  const [, batch1] = await Promise.all([
+    preloadModels((p) => { $('loader-fill').style.width = `${Math.round(p * 100)}%`; }, PUZZLE_MODELS),
+    fetch('assets/levels/batch-01.json').then((r) => r.json()),
+  ]);
 
   const base = new Base(view, terrain);
   base.load();
@@ -50,8 +59,48 @@ async function boot() {
   view.canvas.addEventListener('pointerup', () => base.save());
   document.addEventListener('visibilitychange', () => { if (document.hidden) base.save(); });
 
+  // ---------- Screens: camp <-> map <-> puzzle ----------
+  const showCamp = () => {
+    map.close();
+    $('scene').classList.remove('hidden');
+    $('ui').classList.remove('hidden');
+    view.paused = false;
+    view.requestRender();
+    renderCampHud();
+  };
+  const hideCamp = () => {
+    builder.cancel(true);
+    ui.closeSheet();
+    view.paused = true;
+    $('scene').classList.add('hidden');
+    $('ui').classList.add('hidden');
+  };
+  const puzzle = new PuzzleScreen({
+    onExit: () => { map.open(); },
+  });
+  const map = new MapScreen({
+    batches: [batch1],
+    onPlay: (lv) => { map.close(); puzzle.open(lv); },
+    onBack: showCamp,
+  });
+  $('btn-scavenge').addEventListener('click', () => { ui.haptic(10); hideCamp(); map.open(); });
+
+  // ---------- Camp HUD: lives + resources ----------
+  function renderCampHud() {
+    const n = Progress.lives();
+    $('camp-lives').innerHTML = `<span class="heart">♥</span><b>${n}</b>${n < MAX_LIVES ? `<small>${fmtTime(Progress.msToNextLife())}</small>` : ''}`;
+    const res = Progress.res();
+    if (!$('res-bar').children.length) {
+      $('res-bar').innerHTML = RES.map((r) => `<div class="res-chip"><img src="${iconURL(r)}" alt="${r}"><span data-res="${r}"></span></div>`).join('');
+    }
+    for (const r of RES) $('res-bar').querySelector(`[data-res="${r}"]`).textContent = res[r];
+  }
+  Progress.onChange(renderCampHud);
+  setInterval(() => { if (!view.paused) renderCampHud(); }, 1000);
+  renderCampHud();
+
   view.start();
-  window.__game = { view, base, controls, builder, ui };   // handy for debugging
+  window.__game = { view, base, controls, builder, ui, puzzle, map, Progress };   // handy for debugging
 
   const loading = $('screen-loading');
   loading.classList.add('fade');

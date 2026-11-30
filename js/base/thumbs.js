@@ -22,24 +22,32 @@ function setup() {
 
 export function thumbnail(item) {
   if (cache.has(item.id)) return cache.get(item.id);
+  const url = renderObject(buildItemMesh(item)).toDataURL('image/png');
+  cache.set(item.id, url);
+  return url;
+}
+
+// Render any object to a canvas (copy), framed to fit. dir = camera direction.
+export function renderObject(mesh, { size = SIZE, dir = [1, 0.85, 1], pad = 1.02 } = {}) {
   if (!renderer) setup();
-  const mesh = buildItemMesh(item);
+  renderer.setSize(size, size, false);
   scene.add(mesh);
 
   const box = new THREE.Box3().setFromObject(mesh);
   const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const radius = Math.max(size.length() / 2, 0.3);
-  const dir = new THREE.Vector3(1, 0.85, 1).normalize();
-  camera.position.copy(center).addScaledVector(dir, 20);
+  const dims = box.getSize(new THREE.Vector3());
+  const radius = Math.max(dims.length() / 2, 0.3);
+  const d = new THREE.Vector3(...dir).normalize();
+  camera.position.copy(center).addScaledVector(d, 20);
   camera.lookAt(center);
-  const r = radius * 1.02;
+  const r = radius * pad;
   Object.assign(camera, { left: -r, right: r, top: r, bottom: -r });
   camera.updateProjectionMatrix();
 
   renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/png');
   scene.remove(mesh);
-  cache.set(item.id, url);
-  return url;
+  const out = document.createElement('canvas');
+  out.width = out.height = size;
+  out.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return out;
 }

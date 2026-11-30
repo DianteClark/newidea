@@ -25,17 +25,22 @@
     <div id="ui">
       <!-- Top bar -->
       <div id="topbar">
-        <div class="pill" id="day-pill">Day 1</div>
+        <div class="top-left">
+          <div class="pill" id="day-pill">Day 1</div>
+          <div class="pill lives-pill" id="camp-lives"></div>
+        </div>
         <div class="top-right">
           <button class="round-btn" id="btn-rotate-cam" aria-label="Rotate view"><img src="assets/ui/icons/return.png" alt=""></button>
         </div>
       </div>
 
+      <div id="res-bar"></div>
+
       <!-- Idle bottom bar -->
       <div id="bar-idle" class="bottom-bar">
         <button class="main-btn" id="btn-storage"><img src="assets/ui/icons/open.png" alt=""><span>Storage</span></button>
         <button class="main-btn primary" id="btn-build"><img src="assets/ui/icons/wrench.png" alt=""><span>Build</span></button>
-        <button class="main-btn" id="btn-scavenge" disabled><img src="assets/ui/icons/target.png" alt=""><span>Scavenge</span></button>
+        <button class="main-btn" id="btn-scavenge"><img src="assets/ui/icons/target.png" alt=""><span>Scavenge</span></button>
       </div>
 
       <!-- Placement bar -->
@@ -69,6 +74,33 @@
       </div>
 
       <div id="toast" class="hidden"></div>
+    </div>
+
+    <!-- Mission map -->
+    <div id="screen-map" class="layer hidden">
+      <div id="map-scroll"><div id="map-path"></div></div>
+      <div class="map-top">
+        <button class="round-btn wide" id="btn-map-back"><img src="assets/ui/icons/home.png" alt=""><span>Camp</span></button>
+        <div class="pill lives-pill" id="map-lives"></div>
+      </div>
+    </div>
+
+    <!-- Puzzle -->
+    <div id="screen-puzzle" class="layer hidden">
+      <canvas id="board"></canvas>
+      <div id="pz-top">
+        <div class="pz-row">
+          <button class="round-btn small" id="btn-pz-quit" aria-label="Leave level"><img src="assets/ui/icons/cross.png" alt=""></button>
+          <div class="pz-title"><b id="pz-level"></b><small id="pz-board"></small></div>
+          <div class="pz-moves"><span id="pz-moves">0</span><small>moves</small></div>
+        </div>
+        <div id="pz-goals"></div>
+      </div>
+    </div>
+
+    <div id="modal" class="hidden"><div class="modal-card" id="modal-card"></div></div>
+
+    <div id="ui-loading">
 
       <div id="screen-loading" class="screen">
         <div class="logo">LAST LIGHT</div>

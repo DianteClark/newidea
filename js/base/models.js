@@ -7,8 +7,8 @@ const loader = new GLTFLoader();
 const models = new Map();   // path -> { scene, center: Vector3, minY }
 const boxMats = new Map();
 
-export async function preloadModels(onProgress = () => {}) {
-  const paths = allModelPaths();
+export async function preloadModels(onProgress = () => {}, extra = []) {
+  const paths = [...new Set([...allModelPaths(), ...extra])];
   let done = 0;
   await Promise.all(paths.map(async (path) => {
     try {
@@ -44,7 +44,7 @@ export function buildItemMesh(item) {
   return buildParts(item.parts);
 }
 
-function buildParts(parts) {
+export function buildParts(parts) {
   const group = new THREE.Group();
   for (const part of parts) {
     let obj;

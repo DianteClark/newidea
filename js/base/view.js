@@ -166,7 +166,7 @@ export class View {
 
   start() {
     const loop = () => {
-      if (this.dirty || this.animating > 0) {
+      if (!this.paused && (this.dirty || this.animating > 0)) {
         this.dirty = false;
         this.renderer.render(this.scene, this.camera);
       }
