@@ -128,11 +128,11 @@ export function starterLayout() {
       ['path_dirt', c - 1, c + 3, 0],
       ['path_dirt', c - 1, c + 4, 0],
       ['path_dirt', c - 1, c + 5, 0],
-      ['fence_wood', c - 3, c + 5, 0],
-      ['fence_wood', c - 2, c + 5, 0],
-      ['gate_wood', c - 1, c + 5, 0],
-      ['fence_wood', c, c + 5, 0],
-      ['fence_wood', c + 1, c + 5, 0],
+      ['fence_wood', c - 3, c + 5, 2],
+      ['fence_wood', c - 2, c + 5, 2],
+      ['gate_wood', c - 1, c + 5, 2],
+      ['fence_wood', c, c + 5, 2],
+      ['fence_wood', c + 1, c + 5, 2],
     ],
   };
 }

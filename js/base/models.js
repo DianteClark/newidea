@@ -96,36 +96,38 @@ export function makeGhost(mesh) {
   return ghost;
 }
 
-// Walls connect to neighbours. conn = { e, w, n, s } (e = +x, s = +z).
-// Straight runs use the full model; corners, T-junctions and crossings use a
-// corner post plus a half-length arm toward each connected neighbour.
-const DIR_ANGLE = { e: 0, s: -Math.PI / 2, w: Math.PI, n: Math.PI / 2 };
+// Walls hug tile edges. layout = { edges: ['n','e',...], curve: bool, post: 'tl'|'tr'|'br'|'bl'|null }
+// Edge pieces are authored on the north edge; rotating -90° moves N -> E -> S -> W.
+const SIDE_ROT = { n: 0, e: -Math.PI / 2, s: Math.PI, w: Math.PI / 2 };
+const ORDER = ['n', 'e', 's', 'w'];
+const CORNER_POS = { tl: [-0.5, -0.5], tr: [0.5, -0.5], br: [0.5, 0.5], bl: [-0.5, 0.5] };
 
-export function buildWallMesh(item, conn, r) {
-  const { e, w, n, s } = conn;
-  const alongX = e || w, alongZ = n || s;
+export function buildWallMesh(item, layout) {
   const group = new THREE.Group();
-
-  if (item.wall.gate || (!alongX && !alongZ) || (alongX !== alongZ)) {
-    const straight = buildParts(item.parts);
-    // Orient to neighbours; isolated pieces keep the player's rotation
-    if (alongX && !alongZ) straight.rotation.y = 0;
-    else if (alongZ && !alongX) straight.rotation.y = -Math.PI / 2;
-    else straight.rotation.y = -r * Math.PI / 2;
-    group.add(straight);
-    return group;
+  const wall = item.wall;
+  if (layout.curve && wall.curve) {
+    // rotate the curve so its two edges match the corner we need
+    const want = [...layout.edges].sort().join();
+    for (let k = 0; k < 4; k++) {
+      const got = wall.curve.edges.map((e) => ORDER[(ORDER.indexOf(e) + k) % 4]).sort().join();
+      if (got === want) {
+        const c = buildParts(wall.curve.parts);
+        c.rotation.y = -k * Math.PI / 2;
+        group.add(c);
+        return group;
+      }
+    }
   }
-
-  group.add(buildParts(item.wall.post));
-  for (const dir of ['e', 'w', 'n', 's']) {
-    if (!conn[dir]) continue;
-    const holder = new THREE.Group();
-    holder.rotation.y = DIR_ANGLE[dir];
-    const arm = buildParts(item.parts);
-    arm.scale.x = 0.5;
-    arm.position.x = 0.25;
-    holder.add(arm);
-    group.add(holder);
+  for (const e of layout.edges) {
+    const piece = buildParts(wall.edge);
+    piece.rotation.y = SIDE_ROT[e];
+    group.add(piece);
+  }
+  if (layout.post && wall.post) {
+    const post = buildParts(wall.post);
+    const [px, pz] = CORNER_POS[layout.post];
+    post.position.set(px * 0.86, 0, pz * 0.86);
+    group.add(post);
   }
   return group;
 }

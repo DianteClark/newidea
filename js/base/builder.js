@@ -1,7 +1,7 @@
 // Placement + selection. Modes: idle -> place (ghost) -> idle, idle -> select -> (move = place) -> idle.
 import * as THREE from '../lib/three.bundle.js';
 import { ITEM_BY_ID, footprint } from './catalog.js';
-import { buildItemMesh, makeGhost } from './models.js';
+import { buildItemMesh, buildWallMesh, makeGhost } from './models.js';
 
 const OK = 0x47d16c, BAD = 0xe0524a, SEL = 0xf0932b;
 const markerGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -65,7 +65,8 @@ export class Builder {
       if (!spot) { this.ui.toast('No free space — clear some room first'); return; }
       [x, z] = spot;
     }
-    const proto = makeGhost(buildItemMesh(item));
+    if (item.wall && !move) r = this.base.outwardSide(x, z);
+    const proto = makeGhost(item.wall ? buildWallMesh(item, { edges: ['n'] }) : buildItemMesh(item));
     this.place = { id, x, z, r, source, moveUid: move?.uid ?? null, proto, line: null, grab: null };
     if (move) this.base.meshes.get(move.uid).visible = false;
     this.mode = 'place';
@@ -118,7 +119,8 @@ export class Builder {
 
   rotate() {
     if (this.mode === 'place') {
-      this.place.r = (this.place.r + 1) % 4;
+      const isWall = !!ITEM_BY_ID[this.place.id].wall;
+      this.place.r = isWall ? ((this.place.r % 4) + 1) % 4 + 4 : (this.place.r + 1) % 4;
       // keep footprint on the board if it grew in the other direction
       if (!this.place.line && !this.world.canPlace(this.place.id, this.place.x, this.place.z, this.place.r, this.place.moveUid)) {
         const spot = this.world.findFreeSpot(this.place.id, this.place.x, this.place.z, this.place.r);
@@ -144,7 +146,7 @@ export class Builder {
       const mesh = this.base.meshes.get(rec.uid);
       this.base.positionMesh(mesh, rec.id, t.x, t.z, t.r);
       mesh.visible = true;
-      this.base.refreshWalls([[rec.x, rec.z], [t.x, t.z]]);
+      this.base.refreshWalls();
       this.bump(this.base.meshes.get(rec.uid));
     } else {
       const added = [];
@@ -153,7 +155,7 @@ export class Builder {
         added.push(rec);
         this.base.spawnMesh(rec);
       }
-      this.base.refreshWalls(added.map((r) => [r.x, r.z]));
+      this.base.refreshWalls();
       for (const rec of added) this.bump(this.base.meshes.get(rec.uid));
       if (p.source === 'storage') {
         this.base.storage[p.id] -= targets.length;
@@ -229,13 +231,24 @@ export class Builder {
   rotateSelected() {
     const rec = this.world.items.get(this.selected);
     if (!rec) return;
+    if (ITEM_BY_ID[rec.id].wall) {
+      // walls: flip to the next edge, and remember it was the player's choice
+      const cur = ['n', 'e', 's', 'w'].indexOf(this.base.wallLayout(rec).edges[0] ?? 'n');
+      const r = (cur + 1) % 4 + 4;
+      this.world.remove(rec.uid);
+      this.world.add(rec.id, rec.x, rec.z, r, rec.uid);
+      this.base.refreshWalls();
+      this.bump(this.base.meshes.get(rec.uid));
+      this.base.save();
+      this.renderSelect();
+      return;
+    }
     for (let k = 1; k <= 3; k++) {
       const r = (rec.r + k) % 4;
       if (this.world.canPlace(rec.id, rec.x, rec.z, r, rec.uid)) {
         this.world.remove(rec.uid);
         this.world.add(rec.id, rec.x, rec.z, r, rec.uid);
-        if (ITEM_BY_ID[rec.id].wall) this.base.refreshWalls([[rec.x, rec.z]]);
-        else this.base.positionMesh(this.base.meshes.get(rec.uid), rec.id, rec.x, rec.z, r);
+        this.base.positionMesh(this.base.meshes.get(rec.uid), rec.id, rec.x, rec.z, r);
         this.bump(this.base.meshes.get(rec.uid));
         this.base.save();
         this.renderSelect();
@@ -257,7 +270,7 @@ export class Builder {
     if (!rec) return;
     this.world.remove(rec.uid);
     this.base.removeMesh(rec.uid);
-    this.base.refreshWalls([[rec.x, rec.z]]);
+    this.base.refreshWalls();
     this.base.storage[rec.id] = (this.base.storage[rec.id] ?? 0) + 1;
     this.base.save();
     this.ui.toast(`${ITEM_BY_ID[rec.id].name} put in storage`);
@@ -333,8 +346,9 @@ export class Builder {
       const max = Math.min(n, 24);
       p.line = [];
       for (let i = 0; i <= max; i++) p.line.push(alongX ? [ax + i * step, az] : [ax, az + i * step]);
-      // Walls follow the line direction automatically
-      if (n > 0) p.r = alongX ? (p.paintR % 2 === 0 ? p.paintR : (p.paintR + 1) % 4) : (p.paintR % 2 === 1 ? p.paintR : (p.paintR + 1) % 4);
+      // Walls hug the outward-facing edge of the line; other items keep their rotation
+      if (n > 0 && ITEM_BY_ID[p.id].wall) p.r = this.base.outwardSide(ax, az, alongX);
+      else if (n === 0 && ITEM_BY_ID[p.id].wall) p.r = p.paintR;
       const last = p.line[p.line.length - 1];
       p.x = last[0]; p.z = last[1];
       if (p.line.length === 1) { p.x = ax; p.z = az; }

@@ -24,17 +24,19 @@ export const CATEGORIES = [
 export const ITEMS = [
   // ---------- Defense ----------
   { id: 'fence_wood',      name: 'Wood Fence',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/fence', s: 2 }],
-    wall: { post: [{ box: [0.15, 1.08, 0.15], color: '#b5603c' }] } },
+    wall: { edge: [{ m: 'survival/fence', s: 2, raw: true }], post: [{ box: [0.15, 1.08, 0.15], color: '#b5603c' }] } },
   { id: 'fence_fortified', name: 'Fortified Fence', cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/fence-fortified', s: 2 }],
-    wall: { post: [{ box: [0.2, 1.12, 0.2], color: '#a8573a' }] } },
+    wall: { edge: [{ m: 'survival/fence-fortified', s: 2, raw: true }], post: [{ box: [0.2, 1.12, 0.2], color: '#a8573a' }] } },
   { id: 'gate_wood',       name: 'Fence Gate',      cat: 'defense', size: [1, 1], parts: [{ m: 'survival/fence-doorway', s: 2 }],
-    wall: { gate: true } },
+    wall: { gate: true, edge: [{ m: 'survival/fence-doorway', s: 2, raw: true }] } },
   { id: 'wall_metal',      name: 'Metal Wall',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'survival/metal-panel-screws', s: 2 }],
-    wall: { post: [{ box: [0.18, 1.06, 0.18], color: '#6f7590' }] } },
+    wall: { edge: [{ m: 'survival/metal-panel-screws', s: 2, raw: true, p: [0, 0, -0.44] }], post: [{ box: [0.18, 1.06, 0.18], color: '#6f7590' }] } },
   { id: 'wall_stone',      name: 'Stone Wall',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'graveyard/stone-wall', s: 1 }],
-    wall: { post: [{ m: 'graveyard/border-pillar', s: 1.35 }] } },
+    wall: { edge: [{ m: 'graveyard/stone-wall', raw: true }], curve: { parts: [{ m: 'graveyard/stone-wall-curve', raw: true }], edges: ['n', 'e'] },
+      post: [{ m: 'graveyard/border-pillar', s: 1.35 }] } },
   { id: 'fence_iron',      name: 'Iron Fence',      cat: 'defense', size: [1, 1], paint: true, parts: [{ m: 'graveyard/iron-fence', s: 1 }],
-    wall: { post: [{ m: 'graveyard/pillar-small', s: 1.25 }] } },
+    wall: { edge: [{ m: 'graveyard/iron-fence', raw: true }], curve: { parts: [{ m: 'graveyard/iron-fence-curve', raw: true }], edges: ['n', 'w'] },
+      post: [{ m: 'graveyard/pillar-small', s: 1.25 }] } },
   { id: 'watchtower',      name: 'Watchtower',      cat: 'defense', size: [1, 1], parts: [
       { m: 'survival/structure-floor', s: 2 },
       { m: 'survival/structure', s: 2, p: [0, 1.08, 0] },
@@ -135,6 +137,9 @@ export function footprint(item, rot) {
 
 export function allModelPaths() {
   const set = new Set();
-  for (const it of ITEMS) for (const p of it.parts) if (p.m) set.add(p.m);
+  for (const it of ITEMS) {
+    const parts = [...it.parts, ...(it.wall?.edge ?? []), ...(it.wall?.curve?.parts ?? []), ...(it.wall?.post ?? [])];
+    for (const p of parts) if (p.m) set.add(p.m);
+  }
   return [...set];
 }
