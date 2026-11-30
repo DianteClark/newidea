@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>City Stress Test</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { position: fixed; inset: 0; overflow: hidden; background: #8fb7d6; touch-action: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff;
+      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    button { font-family: inherit; color: inherit; border: none; touch-action: manipulation; }
+    #hud { position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 8px; background: rgba(15,20,30,.78);
+      border-radius: 12px; padding: 8px 10px; font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; pointer-events: none; min-width: 170px; }
+    #hud b { font-size: 22px; }
+    #hud .good { color: #6be38f; } #hud .ok { color: #ffd23f; } #hud .bad { color: #ff6b6b; }
+    #panel { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(15,20,30,.9); border-radius: 18px 18px 0 0;
+      padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px); max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
+    #panel.min .rows { display: none; }
+    .head { display: flex; gap: 8px; align-items: center; }
+    .head .title { flex: 1; font-weight: 800; }
+    .btn { background: #2d3647; border-radius: 12px; padding: 10px 12px; font-weight: 800; font-size: 14px; }
+    .btn.go { background: #f0932b; }
+    .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+    .row label { width: 118px; flex: none; }
+    .row input[type=range] { flex: 1; accent-color: #f0932b; }
+    .row .val { width: 54px; text-align: right; font-weight: 800; }
+    .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .tg { background: #2d3647; border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 700; }
+    .tg.on { background: #3fb56b; }
+    #results { position: absolute; inset: 0; background: rgba(8,10,16,.92); padding: calc(env(safe-area-inset-top) + 16px) 14px 20px;
+      overflow-y: auto; touch-action: pan-y; display: none; }
+    #results h2 { margin-bottom: 8px; }
+    #results table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0; font-variant-numeric: tabular-nums; }
+    #results td, #results th { padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,.08); text-align: left; }
+    #results .pass { color: #6be38f; font-weight: 800; } #results .fail { color: #ff6b6b; }
+    #results pre { white-space: pre-wrap; font-size: 11px; background: rgba(255,255,255,.06); padding: 10px; border-radius: 10px; }
+    #bench { position: absolute; top: 40%; left: 50%; transform: translate(-50%,-50%); background: rgba(15,20,30,.85);
+      padding: 14px 18px; border-radius: 14px; font-weight: 800; text-align: center; display: none; }
+    #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #1b2230; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud"></div>
+  <div id="bench"></div>
+  <div id="panel">
+    <div class="head">
+      <div class="title">City stress test</div>
+      <button class="btn go" id="btn-bench">Run benchmark</button>
+      <button class="btn" id="btn-min">Hide</button>
+    </div>
+    <div class="rows">
+      <div class="row"><label>Live radius (blocks)</label><input type="range" id="radius" min="1" max="6" value="2"><span class="val" id="radius-v"></span></div>
+      <div class="row"><label>Cars per block</label><input type="range" id="cars" min="0" max="16" value="4"><span class="val" id="cars-v"></span></div>
+      <div class="row"><label>People per block</label><input type="range" id="peds" min="0" max="24" value="6"><span class="val" id="peds-v"></span></div>
+      <div class="row"><label>Camera height</label><input type="range" id="cam" min="14" max="90" value="34"><span class="val" id="cam-v"></span></div>
+      <div class="row"><label>Resolution</label><input type="range" id="res" min="50" max="100" step="25" value="100"><span class="val" id="res-v"></span></div>
+      <div class="toggles">
+        <button class="tg" id="tg-shadows">Shadows</button>
+        <button class="tg on" id="tg-anim">Animated people</button>
+        <button class="tg on" id="tg-inst">Instancing</button>
+        <button class="tg on" id="tg-fog">Fog</button>
+      </div>
+    </div>
+  </div>
+  <div id="results"></div>
+  <div id="loading">Loading city…</div>
+  <script type="module" src="js/stress/stress.js"></script>
+</body>
+</html>
