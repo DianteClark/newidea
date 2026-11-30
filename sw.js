@@ -1,20 +1,23 @@
 // Service worker: makes the home-screen app load instantly and work offline.
 // BUMP VERSION ON EVERY RELEASE so phones pick up the new files.
-const VERSION = 'v1';
-const CACHE = `newidea-${VERSION}`;
+const VERSION = 'v2';
+const CACHE = `lastlight-${VERSION}`;
 
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/style.css',
-  './js/config.js',
-  './js/storage.js',
-  './js/assets.js',
-  './js/audio.js',
-  './js/input.js',
-  './js/game.js',
   './js/main.js',
+  './js/core/save.js',
+  './js/lib/three.bundle.js',
+  './js/base/base.js',
+  './js/base/catalog.js',
+  './js/base/controls.js',
+  './js/base/models.js',
+  './js/base/terrain.js',
+  './js/base/view.js',
+  './js/base/world.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

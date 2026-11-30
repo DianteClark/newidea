@@ -1,144 +1,58 @@
-// Boot: canvas scaling, game loop, screens, pause/resume, service worker.
-(() => {
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  const $ = (id) => document.getElementById(id);
+// Boot: load models, build the camp, wire up controls and UI.
+import { View } from './base/view.js';
+import { Terrain } from './base/terrain.js';
+import { Base } from './base/base.js';
+import { Controls } from './base/controls.js';
+import { preloadModels } from './base/models.js';
 
-  // ---------- Scaling ----------
-  let scale = 1, offsetX = 0, offsetY = 0, dpr = 1;
-  const view = { left: 0, top: 0, right: CONFIG.WIDTH, bottom: CONFIG.HEIGHT };
+const $ = (id) => document.getElementById(id);
 
-  function resize() {
-    const cw = window.innerWidth;
-    const ch = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, CONFIG.MAX_DPR);
-    canvas.width = Math.round(cw * dpr);
-    canvas.height = Math.round(ch * dpr);
+// ---------- Block stray browser gestures (zoom, callouts, bounce) ----------
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', (e) => {
+  if (!e.target.closest('#sheet-grid, #sheet-tabs')) e.preventDefault();
+}, { passive: false });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (e) => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 300 && !e.target.closest('button')) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
 
-    const sx = cw / CONFIG.WIDTH;
-    const sy = ch / CONFIG.HEIGHT;
-    scale = CONFIG.SCALE_MODE === 'fit' ? Math.min(sx, sy) : Math.max(sx, sy);
-    offsetX = (cw - CONFIG.WIDTH * scale) / 2;
-    offsetY = (ch - CONFIG.HEIGHT * scale) / 2;
+async function boot() {
+  const view = new View($('scene'));
+  const terrain = new Terrain(view);
 
-    view.left = -offsetX / scale;
-    view.top = -offsetY / scale;
-    view.right = view.left + cw / scale;
-    view.bottom = view.top + ch / scale;
+  await preloadModels((p) => { $('loader-fill').style.width = `${Math.round(p * 100)}%`; });
 
-    checkOrientation();
-  }
+  const base = new Base(view, terrain);
+  base.load();
 
-  function screenToGame(x, y) {
-    return { x: (x - offsetX) / scale, y: (y - offsetY) / scale };
-  }
+  const controls = new Controls(view, {
+    onTap: () => {},
+  }, () => base.bounds());
 
-  function checkOrientation() {
-    const portrait = window.innerHeight >= window.innerWidth;
-    const wrong =
-      (CONFIG.ORIENTATION === 'portrait' && !portrait) ||
-      (CONFIG.ORIENTATION === 'landscape' && portrait);
-    // Only nag on touch devices; desktop browsers are usually landscape.
-    const isTouch = matchMedia('(pointer: coarse)').matches;
-    $('rotate-hint').classList.toggle('hidden', !(wrong && isTouch));
-  }
+  $('btn-rotate-cam').addEventListener('click', () => { view.rotateStep(1); setTimeout(() => base.save(), 400); });
 
-  window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+  // Persist camera after gestures settle
+  view.canvas.addEventListener('pointerup', () => base.save());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) base.save(); });
 
-  // ---------- Block stray browser gestures ----------
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach((e) =>
-    document.addEventListener(e, (ev) => ev.preventDefault(), { passive: false }));
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
-  let lastTouchEnd = 0;
-  document.addEventListener('touchend', (e) => {
-    const now = Date.now();
-    if (now - lastTouchEnd < 300) e.preventDefault(); // kill double-tap zoom
-    lastTouchEnd = now;
-  }, { passive: false });
+  view.start();
+  window.__game = { view, base, controls };   // handy for debugging
 
-  // ---------- Loop ----------
-  let last = performance.now();
-  let paused = false;
+  const loading = $('screen-loading');
+  loading.classList.add('fade');
+  setTimeout(() => loading.classList.add('hidden'), 320);
+}
 
-  function frame(now) {
-    const dt = Math.min((now - last) / 1000, 1 / 20); // clamp so a hitch can't teleport things
-    last = now;
-    if (Game.running && !paused) Game.update(dt);
+boot().catch((e) => {
+  console.error(e);
+  $('loader-text').textContent = 'Something went wrong loading the camp. Close and reopen the app to retry.';
+});
 
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offsetX * dpr, offsetY * dpr);
-    Game.render(ctx, view);
-
-    requestAnimationFrame(frame);
-  }
-
-  // ---------- Screens ----------
-  function show(id) {
-    ['screen-loading', 'screen-title', 'screen-pause'].forEach((s) =>
-      $(s).classList.toggle('hidden', s !== id));
-  }
-
-  function startGame() {
-    AudioManager.unlock();
-    show(null);
-    $('hud').classList.remove('hidden');
-    Game.start();
-    Game.running = true;
-    paused = false;
-  }
-
-  function pause() {
-    if (!Game.running || paused) return;
-    paused = true;
-    show('screen-pause');
-  }
-
-  function resume() {
-    paused = false;
-    last = performance.now();
-    show(null);
-  }
-
-  function quit() {
-    Game.running = false;
-    paused = false;
-    $('hud').classList.add('hidden');
-    show('screen-title');
-  }
-
-  const tapBtn = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); Input.haptic(10); fn(); });
-  tapBtn('btn-play', startGame);
-  tapBtn('btn-pause', pause);
-  tapBtn('btn-resume', resume);
-  tapBtn('btn-quit', quit);
-
-  // Auto-pause when the app is backgrounded (home button, notification, call).
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pause(); AudioManager.suspend(); }
-    else { AudioManager.resume(); last = performance.now(); }
-  });
-
-  // ---------- Boot ----------
-  async function boot() {
-    resize();
-    Input.attach(canvas, screenToGame);
-    Game.init();
-    requestAnimationFrame(frame);
-
-    await Assets.loadAll((p) => {
-      $('loader-fill').style.width = `${Math.round(p * 100)}%`;
-    });
-    show('screen-title');
-  }
-
-  boot();
-
-  // ---------- Offline support ----------
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW failed', e));
-  }
-})();
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

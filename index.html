@@ -2,18 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- viewport-fit=cover lets the game draw under the notch / home bar; we pad with safe-area insets -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>New Idea</title>
-  <meta name="description" content="A mobile web game.">
-  <meta name="theme-color" content="#0b0b12">
+  <title>Last Light</title>
+  <meta name="description" content="Build your survivor camp. Scavenge. Survive the night.">
+  <meta name="theme-color" content="#1b2230">
 
-  <!-- Home-screen web app (iOS + Android) -->
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="New Idea">
+  <meta name="apple-mobile-web-app-title" content="Last Light">
   <meta name="format-detection" content="telephone=no">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -22,45 +20,64 @@
 </head>
 <body>
   <div id="app">
-    <canvas id="game" aria-label="Game"></canvas>
+    <canvas id="scene" aria-label="Your camp"></canvas>
 
-    <!-- HTML overlay layer for menus/HUD (crisper text than canvas, easy to style) -->
     <div id="ui">
-      <div id="hud" class="hidden">
-        <div id="hud-left"></div>
-        <div id="hud-right">
-          <button id="btn-pause" class="icon-btn" aria-label="Pause">II</button>
+      <!-- Top bar -->
+      <div id="topbar">
+        <div class="pill" id="day-pill">Day 1</div>
+        <div class="top-right">
+          <button class="round-btn" id="btn-rotate-cam" aria-label="Rotate view"><img src="assets/ui/icons/return.png" alt=""></button>
         </div>
       </div>
 
+      <!-- Idle bottom bar -->
+      <div id="bar-idle" class="bottom-bar">
+        <button class="main-btn" id="btn-storage"><img src="assets/ui/icons/open.png" alt=""><span>Storage</span></button>
+        <button class="main-btn primary" id="btn-build"><img src="assets/ui/icons/wrench.png" alt=""><span>Build</span></button>
+        <button class="main-btn" id="btn-scavenge" disabled><img src="assets/ui/icons/target.png" alt=""><span>Scavenge</span></button>
+      </div>
+
+      <!-- Placement bar -->
+      <div id="bar-place" class="bottom-bar hidden">
+        <div class="bar-label" id="place-label"></div>
+        <div class="bar-row">
+          <button class="circle-btn danger" id="btn-place-cancel" aria-label="Cancel"><img src="assets/ui/icons/cross.png" alt=""></button>
+          <button class="circle-btn" id="btn-place-rotate" aria-label="Rotate"><img src="assets/ui/icons/return.png" alt=""></button>
+          <button class="circle-btn ok" id="btn-place-ok" aria-label="Place"><img src="assets/ui/icons/checkmark.png" alt=""></button>
+        </div>
+      </div>
+
+      <!-- Selected-item bar -->
+      <div id="bar-select" class="bottom-bar hidden">
+        <div class="bar-label" id="select-label"></div>
+        <div class="bar-row">
+          <button class="circle-btn" id="btn-sel-close" aria-label="Done"><img src="assets/ui/icons/cross.png" alt=""></button>
+          <button class="circle-btn" id="btn-sel-move" aria-label="Move"><svg viewBox="0 0 24 24"><path d="M12 2l3.5 3.5h-2.5v5h5v-2.5L21.5 12 18 15.5V13h-5v5h2.5L12 21.5 8.5 18H11v-5H6v2.5L2.5 12 6 8.5V11h5V6H8.5z" fill="#fff"/></svg></button>
+          <button class="circle-btn" id="btn-sel-rotate" aria-label="Rotate"><img src="assets/ui/icons/return.png" alt=""></button>
+          <button class="circle-btn" id="btn-sel-store" aria-label="Put in storage"><img src="assets/ui/icons/open.png" alt=""></button>
+        </div>
+      </div>
+
+      <!-- Build / storage sheet -->
+      <div id="sheet" class="hidden">
+        <div class="sheet-head">
+          <div id="sheet-tabs"></div>
+          <button class="round-btn small" id="btn-sheet-close" aria-label="Close"><img src="assets/ui/icons/cross.png" alt=""></button>
+        </div>
+        <div id="sheet-grid"></div>
+      </div>
+
+      <div id="toast" class="hidden"></div>
+
       <div id="screen-loading" class="screen">
+        <div class="logo">LAST LIGHT</div>
         <div class="loader-bar"><div id="loader-fill"></div></div>
-        <p id="loader-text">Loading…</p>
-      </div>
-
-      <div id="screen-title" class="screen hidden">
-        <h1>New Idea</h1>
-        <button id="btn-play" class="big-btn">Tap to Play</button>
-      </div>
-
-      <div id="screen-pause" class="screen hidden">
-        <h2>Paused</h2>
-        <button id="btn-resume" class="big-btn">Resume</button>
-        <button id="btn-quit" class="big-btn secondary">Quit</button>
-      </div>
-
-      <div id="rotate-hint" class="screen hidden">
-        <p>Rotate your phone</p>
+        <p id="loader-text">Setting up camp…</p>
       </div>
     </div>
   </div>
 
-  <script src="js/config.js"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/assets.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/input.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/main.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
