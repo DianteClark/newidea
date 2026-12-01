@@ -89,6 +89,7 @@ export function initInput() {
   window.addEventListener('keydown', (e) => {
     input.keys.add(e.code);
     if (e.code === 'KeyE' || e.code === 'KeyF') input.tapped.add('action');
+    if (e.code === 'KeyQ' || e.code === 'KeyJ') input.tapped.add('punch');
   });
   window.addEventListener('keyup', (e) => input.keys.delete(e.code));
 }

@@ -24,6 +24,11 @@
     <div id="hud">
       <div id="hud-left">
         <div id="cash">$0</div>
+        <div id="stars"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></div>
+        <div class="bars">
+          <div class="bar-row"><i class="heart">♥</i><div class="meter"><div id="hp-fill"></div></div></div>
+          <div class="bar-row car-only-flex"><i>🚗</i><div class="meter car"><div id="car-fill"></div></div></div>
+        </div>
         <div id="hint"></div>
       </div>
       <div id="hud-right">
@@ -42,6 +47,7 @@
       <div id="speedo"><b id="speed">0</b><small>km/h</small></div>
       <button class="rbtn action" data-tap="action" id="btn-action">Enter</button>
       <div class="foot-only">
+        <button class="rbtn punch" data-tap="punch">Punch</button>
         <button class="rbtn" data-hold="run">Run</button>
       </div>
       <div class="car-only">
@@ -52,6 +58,8 @@
     </div>
 
     <div id="toast" class="hidden"></div>
+    <div id="busted-meter" class="hidden"><span>Getting busted…</span><div class="meter"><div id="busted-fill"></div></div></div>
+    <div id="death" class="hidden"><div id="death-text">WASTED</div><div id="death-sub"></div></div>
     <div id="errbar" class="hidden"></div>
 
     <div id="settings" class="hidden">

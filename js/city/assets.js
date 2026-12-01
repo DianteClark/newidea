@@ -11,12 +11,14 @@ export const CAR_TYPES = ['sedan', 'taxi', 'police', 'suv', 'van', 'hatchback-sp
 export const TRAFFIC_TYPES = CAR_TYPES.filter((k) => !k.endsWith('police'));
 export const PEOPLE = ['male-a', 'male-b', 'male-c', 'male-d', 'female-a', 'female-b', 'female-c', 'female-d'].map((n) => `characters/character-${n}`);
 export const PLAYER_MODEL = 'characters/character-male-e';
+export const COP_MODEL = 'characters/character-male-f';
+export const DEBRIS = ['cars/debris-tire', 'cars/debris-door', 'cars/debris-bumper', 'cars/debris-plate-a', 'cars/debris-spoiler-a'];
 
 export const MODELS = {};   // key -> { scene, parts, animations, box }
 
 export async function loadAll(onProgress = () => {}) {
   const loader = new GLTFLoader();
-  const all = [...BUILDINGS_DOWNTOWN, ...BUILDINGS_SUBURB, ...TREES, ...Object.values(ROAD), ...CAR_TYPES, ...PEOPLE, PLAYER_MODEL];
+  const all = [...BUILDINGS_DOWNTOWN, ...BUILDINGS_SUBURB, ...TREES, ...Object.values(ROAD), ...CAR_TYPES, ...PEOPLE, PLAYER_MODEL, COP_MODEL, ...DEBRIS];
   let done = 0;
   await Promise.all(all.map(async (key) => {
     const gltf = await loader.loadAsync(`assets/city/${key}.glb`);

@@ -27,6 +27,8 @@ js/city/gfx.js         renderer, lights, instanced city, shadow layer, blob shad
 js/city/cars.js        traffic AI, player driving physics, instanced car drawing
 js/city/people.js      player character + crowd (animated near, instanced far)
 js/city/input.js       joystick, look drag, hold buttons, keyboard
+js/city/wanted.js      wanted level, police spawning, arrests
+js/city/fx.js          particles: smoke, fire, sparks, explosions, flying debris
 assets/city/           Kenney City Kit (commercial, suburban, roads), Car Kit, Mini Characters
 assets/audio/          sound effects (MP3)
 ```

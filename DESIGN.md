@@ -32,14 +32,29 @@ Rules that keep it fast:
 - Downtown towers near the centre, suburbs further out.
 - Cash pickups on sidewalks (respawn after 2 minutes).
 
+## Wanted level
+| Crime | Heat |
+|---|---|
+| Carjacking a driver | +0.5 |
+| Punching someone | +0.4 |
+| Running someone over | +1 |
+| Ramming a police car | +1 |
+| Blowing up a car nearby | +1 |
+| Punching / running over an officer | +1.5 / +2 |
+
+Stars = whole heat points (max 5). Police cars: 1, 2, 4, 6, 8 for 1–5 stars, arriving from out of sight.
+Officers get out when you're on foot near a stopped cruiser; staying next to one while not running fills the **Busted** meter.
+Stay more than 55 m from all police for 7 s + 3.5 s per star and the stars clear (they blink while you're evading).
+Wasted costs 10% of your cash (hospital bill); Busted costs 20% (fine).
+
 ## Controls
 - **Left thumb:** floating joystick. On foot it moves relative to the camera; in a car it steers (push up/down for gas/brake).
 - **Drag anywhere else:** look around.
-- **Right buttons:** Enter/Exit (orange), Run on foot; Gas, Brake and Drift (handbrake) in a car.
-- Keyboard for testing: WASD/arrows, E to enter/exit, Shift to run, Space for handbrake.
+- **Right buttons:** Enter/Exit (orange), Punch and Run on foot; Gas, Brake and Drift (handbrake) in a car.
+- Keyboard for testing: WASD/arrows, E to enter/exit, Q to punch, Shift to run, Space for handbrake.
 
 ## Roadmap
 1. **Core** ✅ — streaming city, walk/run, steal and drive any car, arcade handling with drift, traffic that follows lanes and turns smoothly, pedestrians that flee or get knocked down, collisions, chase camera, minimap, cash, engine sound, quality setting.
-2. **Chaos** — wanted level (stars), police that chase and box you in, health, car damage and wrecks, explosions, respawn at the hospital.
+2. **Chaos** ✅ — wanted level (1–5 stars), police cars that hunt and ram you (same physics as yours), officers who chase you on foot and arrest you, punching, health with slow regen, car damage (smoke → fire → explosion → wreck, with chain reactions and flying parts), WASTED / BUSTED with respawn at the hospital or police HQ.
 3. **Economy** — earn money (jobs: taxi, delivery, races), buy cars and a garage that saves them, buy property that pays out.
 4. **Polish** — missions, day/night, radio, more sounds, pause menu.

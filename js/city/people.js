@@ -3,7 +3,7 @@
 import * as THREE from '../lib/three.bundle.js';
 import { SkeletonUtils } from '../lib/three.bundle.js';
 import { TILE, CHUNK, DIRS, settings } from './config.js';
-import { MODELS, PEOPLE, PLAYER_MODEL } from './assets.js';
+import { MODELS, PEOPLE, PLAYER_MODEL, COP_MODEL } from './assets.js';
 import { scene, inView, blob } from './gfx.js';
 import { collideCircle } from './world.js';
 import { Sfx } from '../core/audio.js';
@@ -44,7 +44,38 @@ export const player = {
     playAnim(this.rig, 'idle', 0);
   },
   // move: world-space direction (unit or zero) and run flag
+  punch() {
+    if (this.punchT > 0 || this.downT > 0) return false;
+    this.punchT = 0.45;
+    const a = this.rig.actions['attack-melee-right'];
+    if (a) { a.reset().setLoop(THREE.LoopOnce, 1).play(); a.weight = 1; a.fadeIn(0.05); a.timeScale = 1.6; this.punchAction = a; }
+    return true;
+  },
+  knockDown(fromX, fromZ, force) {
+    if (this.downT > 0) return;
+    this.downT = 1.6;
+    const a = Math.atan2(this.x - fromX, this.z - fromZ);
+    this.kick = [Math.sin(a) * force, Math.cos(a) * force];
+    playAnim(this.rig, 'fall', 0.08);
+  },
   update(dt, mx, mz, run) {
+    if (this.punchT > 0) {
+      this.punchT -= dt;
+      if (this.punchT <= 0 && this.punchAction) this.punchAction.fadeOut(0.15);
+      mx *= 0.2; mz *= 0.2;
+    }
+    if (this.downT > 0) {
+      this.downT -= dt;
+      this.x += this.kick[0] * dt; this.z += this.kick[1] * dt;
+      this.kick[0] *= 0.9; this.kick[1] *= 0.9;
+      collideCircle(this, 0.35);
+      this.rig.obj.position.set(this.x, 0, this.z);
+      this.rig.mixer.update(dt);
+      if (this.downT <= 0) playAnim(this.rig, 'idle', 0.2);
+      blob(this.x, this.z, 1.2, 1.2);
+      this.speed = 0;
+      return;
+    }
     const mag = Math.hypot(mx, mz);
     const target = mag > 0.05 ? (run ? 6.2 : 2.6 + 1.6 * Math.min(1, mag)) : 0;
     this.speed += (target - this.speed) * Math.min(1, dt * 10);
@@ -83,11 +114,16 @@ let lodT = 0;
 function acquire(p) {
   const list = free.get(p.key);
   p.rig = list?.pop() ?? makeRig(p.key);
+  if (p.cop && !p.rig.tinted) {
+    // cops wear blue
+    p.rig.obj.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set(0x8fb0ff); } });
+    p.rig.tinted = true;
+  }
   p.rig.obj.traverse((o) => { if (o.isMesh) o.castShadow = settings.q.shadows; });
   scene.add(p.rig.obj);
   p.rig.current = null;
   for (const a of Object.values(p.rig.actions)) a.stop();
-  playAnim(p.rig, p.state === 'down' ? 'die' : p.state === 'flee' ? 'sprint' : 'walk', 0);
+  playAnim(p.rig, p.state === 'down' ? 'die' : (p.state === 'flee' || p.state === 'chase') ? 'sprint' : 'walk', 0);
   if (p.state === 'down' && p.rig.actions.die) p.rig.actions.die.time = 10;   // already lying down
   else if (p.rig.current) p.rig.current.time = Math.random();
 }
@@ -140,8 +176,28 @@ export function spawnFleeing(x, z, fromX, fromZ) {
   return p;
 }
 
+export function spawnCop(x, z) {
+  const p = { key: COP_MODEL, isPed: true, cop: true, x, z, h: 0, d: 0, speed: 5.3 + Math.random() * 0.6, phase: Math.random() * 10, state: 'chase', t: 0 };
+  peds.push(p);
+  lodT = 1e9;
+  return p;
+}
+
+// Punch whoever is right in front of the player
+export function punchAt(x, z, h, ctx) {
+  const fx = Math.sin(h), fz = Math.cos(h);
+  let best = null, bd = 1.9;
+  for (const p of peds) {
+    if (p.state === 'down') continue;
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+    if (d < bd && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.2) { bd = d; best = p; }
+  }
+  if (best) knock(best, { x, z, speed: 3.5 }, ctx, true);
+  return best;
+}
+
 function scare(p, fromX, fromZ) {
-  if (p.state === 'down') return;
+  if (p.state === 'down' || p.cop) return;
   p.state = 'flee';
   p.t = 5 + Math.random() * 3;
   p.h = Math.atan2(p.x - fromX, p.z - fromZ) + (Math.random() - 0.5) * 0.6;
@@ -172,6 +228,20 @@ export function updatePeds(dt, ctx) {
       }
       if (p.state === 'down') continue;
     }
+    if (p.state === 'chase') {
+      const t = ctx.copTarget;
+      if (!t) { p.state = 'walk'; p.cop = p.cop; continue; }
+      const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+      p.h = Math.atan2(dx, dz);
+      if (d > 1.1) {
+        p.x += (dx / d) * p.speed * dt; p.z += (dz / d) * p.speed * dt;
+        collideCircle(p, 0.3);
+        if (p.rig) playAnim(p.rig, 'sprint', 0.12);
+      } else if (p.rig) playAnim(p.rig, 'idle', 0.15);
+      if (d < 1.5) ctx.onCopContact?.(p, dt);
+      if (d > 90) p.t = -1;
+      continue;
+    }
     if (p.state === 'flee') {
       p.t -= dt;
       const sp = 4.8;
@@ -201,6 +271,7 @@ export function updatePeds(dt, ctx) {
     for (const p of peds) {
       p.d2 = (p.x - ctx.px) ** 2 + (p.z - ctx.pz) ** 2;
       if (p.state !== 'walk') p.d2 *= 0.3;   // drama gets priority
+      if (p.cop) p.d2 *= 0.1;
     }
     const near = new Set([...peds].sort((a, b) => a.d2 - b.d2).slice(0, detail));
     for (const p of peds) {
@@ -217,6 +288,11 @@ export function updatePeds(dt, ctx) {
     } else p.vis = inView(p.x, p.z, 1.5);
     if (p.vis) blob(p.x, p.z, p.state === 'down' ? 1.6 : 1.0, p.state === 'down' ? 1.6 : 1.0);
   }
+  // cops leave when the chase is over
+  for (let i = peds.length - 1; i >= 0; i--) {
+    const p = peds[i];
+    if (p.cop && p.state !== 'down' && (!ctx.copTarget || p.t < 0) && !inView(p.x, p.z, 1)) { release(p); peds.splice(i, 1); }
+  }
   // fallen people get cleared away after a while
   for (let i = peds.length - 1; i >= 0; i--) {
     if (peds[i].state === 'down' && peds[i].t <= 0 && !inView(peds[i].x, peds[i].z, 1)) { release(peds[i]); peds.splice(i, 1); }
@@ -224,17 +300,17 @@ export function updatePeds(dt, ctx) {
   drawFar();
 }
 
-function knock(p, car, ctx) {
+function knock(p, car, ctx, punched = false) {
   p.state = 'down';
   p.t = 25;
-  const s = Math.max(4, Math.abs(car.speed)) * 0.7;
+  const s = punched ? 3.5 : Math.max(4, Math.abs(car.speed)) * 0.7;
   const a = Math.atan2(p.x - car.x, p.z - car.z);
   p.kick = [Math.sin(a) * s, Math.cos(a) * s];
   p.h = a + Math.PI;
   if (p.rig) playAnim(p.rig, 'die', 0.08);
   else lodT = 1e9;
-  Sfx.play('hit', { vol: 0.9, rate: 0.9 + Math.random() * 0.2 });
-  ctx.onKnock?.(p, car);
+  Sfx.play(punched ? (Math.random() < 0.5 ? 'punch' : 'punch2') : 'hit', { vol: 0.9, rate: 0.9 + Math.random() * 0.2 });
+  ctx.onKnock?.(p, car, punched);
   // others nearby panic
   for (const o of peds) if (o !== p && Math.hypot(o.x - p.x, o.z - p.z) < 14) scare(o, p.x, p.z);
 }

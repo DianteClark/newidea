@@ -1,6 +1,6 @@
 // Service worker: makes the home-screen app load instantly and work offline.
 // BUMP VERSION ON EVERY RELEASE so phones pick up the new files.
-const VERSION = 'city-1';
+const VERSION = 'city-2';
 const CACHE = `opencity-${VERSION}`;
 
 const CORE = [
@@ -16,9 +16,11 @@ const CORE = [
   './js/city/assets.js',
   './js/city/cars.js',
   './js/city/config.js',
+  './js/city/fx.js',
   './js/city/gfx.js',
   './js/city/input.js',
   './js/city/people.js',
+  './js/city/wanted.js',
   './js/city/world.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

@@ -86,3 +86,32 @@ body.in-car #speedo { display: flex; }
 .bar { width: min(70vw, 300px); height: 10px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; }
 #load-fill { width: 0; height: 100%; background: var(--accent); transition: width .12s; }
 #load-text { color: var(--muted); font-weight: 600; font-size: 14px; }
+
+/* ---------- Stage 2: wanted, health, death ---------- */
+#stars { margin-top: 2px; font-size: 22px; letter-spacing: 1px; line-height: 1; }
+#stars span { color: rgba(255,255,255,.18); text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+#stars span.on { color: #ffd23f; text-shadow: 0 0 8px rgba(255,200,40,.7), 0 1px 2px #000; }
+#stars.blink span.on { animation: starblink .5s steps(1) infinite; }
+@keyframes starblink { 50% { color: rgba(255,255,255,.3); text-shadow: none; } }
+.bars { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.bar-row { display: flex; align-items: center; gap: 6px; }
+.bar-row i { font-style: normal; font-size: 13px; width: 16px; text-align: center; }
+.bar-row i.heart { color: #ff5a6a; }
+.meter { width: 110px; height: 9px; border-radius: 5px; background: rgba(0,0,0,.45); overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+.meter > div { height: 100%; width: 100%; background: linear-gradient(#ff6b7a, #d93a4a); transition: width .15s; }
+.meter.car > div { background: linear-gradient(#ffd36a, #e0952b); }
+.car-only-flex { display: none; }
+body.in-car .car-only-flex { display: flex; }
+.rbtn.punch { background: rgba(120, 60, 200, .78); border-color: #cdb2ff; }
+#busted-meter { position: absolute; left: 50%; top: calc(var(--sat) + 120px); transform: translateX(-50%);
+  background: rgba(20, 40, 110, .85); padding: 8px 14px; border-radius: 14px; font-weight: 900; text-align: center; pointer-events: none; }
+#busted-meter .meter { width: 180px; margin-top: 6px; }
+#busted-meter .meter > div { background: linear-gradient(#8fb0ff, #3d6ff0); }
+#death { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: rgba(120, 10, 10, .35); z-index: 30; pointer-events: none; animation: deathin .5s ease-out; }
+#death.busted { background: rgba(10, 30, 120, .35); }
+#death-text { font-size: clamp(48px, 16vw, 90px); font-weight: 900; letter-spacing: 4px; color: #ff4d4d;
+  text-shadow: 0 5px 0 #4a0000, 0 0 30px rgba(0,0,0,.6); -webkit-text-stroke: 2px #2a0000; }
+#death.busted #death-text { color: #7fa6ff; text-shadow: 0 5px 0 #001a5a; -webkit-text-stroke: 2px #000a2a; }
+#death-sub { font-weight: 800; font-size: 16px; background: rgba(0,0,0,.5); padding: 6px 12px; border-radius: 10px; }
+@keyframes deathin { from { opacity: 0; transform: scale(1.3); } }

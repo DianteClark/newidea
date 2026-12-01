@@ -2,13 +2,15 @@
 // after a touch, so everything unlocks on the first tap.
 import { Save } from './save.js';
 
-const NAMES = ['click', 'crash', 'crash2', 'bump', 'hit', 'coin', 'door', 'doorclose', 'step1', 'step2', 'step3', 'win', 'lose'];
+const NAMES = ['click', 'crash', 'crash2', 'bump', 'hit', 'coin', 'door', 'doorclose', 'step1', 'step2', 'step3', 'win', 'lose',
+  'explode', 'explode_low', 'punch', 'punch2', 'fire'];
 
 let ctx = null, master = null;
 const buffers = {};
 const lastPlayed = {};
 let muted = Save.get('muted', false);
 let engine = null;
+let siren = null;
 
 async function load() {
   await Promise.all(NAMES.map(async (n) => {
@@ -84,6 +86,25 @@ export const Sfx = {
       engine.oscB.frequency.setTargetAtTime(38.4 + rpm * 96, t, 0.08);
       engine.filter.frequency.setTargetAtTime(260 + rpm * 900 + throttle * 300, t, 0.1);
       engine.out.gain.setTargetAtTime(on && !muted ? 0.05 + throttle * 0.05 + speed * 0.04 : 0, t, 0.12);
+    } catch (_) {}
+  },
+
+  // Police siren: a wailing tone whose loudness follows the nearest cop car (0..1)
+  siren(level) {
+    try {
+      if (!ctx || ctx.state !== 'running') return;
+      if (!siren) {
+        const out = ctx.createGain(); out.gain.value = 0;
+        const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 900;
+        const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.45;
+        const depth = ctx.createGain(); depth.gain.value = 320;
+        lfo.connect(depth); depth.connect(osc.frequency);
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1000; f.Q.value = 0.8;
+        osc.connect(f); f.connect(out); out.connect(master);
+        osc.start(); lfo.start();
+        siren = { out };
+      }
+      siren.out.gain.setTargetAtTime(muted ? 0 : Math.max(0, Math.min(1, level)) * 0.09, ctx.currentTime, 0.2);
     } catch (_) {}
   },
 

@@ -5,8 +5,10 @@ import { loadAll } from './city/assets.js';
 import { getChunk, inWorld, chunkOf, pickupActive, collectPickup, collideCircle, roadCentre, boxesNear } from './city/world.js';
 import { scene, camera, renderer, initRenderer, applyQuality, updateFrustum, chunkInView, cityLayer, shadowLayer,
   beginBlobs, endBlobs, drawCash, placeSun } from './city/gfx.js';
-import { cars, syncTraffic, updateCars, drivePlayer, nearestCar, spawnAICar, fwd, wrapAngle } from './city/cars.js';
-import { player, peds, syncPeds, updatePeds, spawnFleeing, scareNear } from './city/people.js';
+import { cars, syncTraffic, updateCars, drivePlayer, nearestCar, spawnAICar, fwd, wrapAngle, damageCar } from './city/cars.js';
+import { player, peds, syncPeds, updatePeds, spawnFleeing, scareNear, punchAt } from './city/people.js';
+import { wanted } from './city/wanted.js';
+import { updateFx, sparks } from './city/fx.js';
 import { initInput, readInput } from './city/input.js';
 import { Sfx, haptic } from './core/audio.js';
 import { Save } from './core/save.js';
@@ -24,7 +26,14 @@ const state = {
   liveKey: '', visKey: '', shadowKey: '',
   live: [], bounds: null,
   dropped: [],             // cash dropped by people
+  health: 100,
+  hurtT: 0,                // time since last damage
+  dead: false,
 };
+
+// Where you wake up after being wasted / busted
+const HOSPITAL = { x: roadCentre(WORLD / 2 - 6) + TILE / 2 + 0.9, z: roadCentre(WORLD / 2 + 5) + 9, label: 'H' };
+const POLICE_HQ = { x: roadCentre(WORLD / 2 + 5) + TILE / 2 + 0.9, z: roadCentre(WORLD / 2 - 5) + 9, label: 'P' };
 
 // ---------------------------------------------------------------- browser hygiene
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -87,26 +96,55 @@ function addCash(n) {
 
 const ctx = {
   px: 0, pz: 0, extra: [],
-  impact(strength, car) {
+  impact(strength, car, other) {
     if (strength < 2) return;
+    const dmg = Math.max(0, strength - 3) * 4.5;
+    damageCar(car, dmg, ctx);
+    if (other) damageCar(other, dmg, ctx);
+    const mine = car === state.car || other === state.car;
+    if (mine && strength > 3) sparks(other ? (car.x + other.x) / 2 : car.x, 0.8, other ? (car.z + other.z) / 2 : car.z, Math.min(20, strength * 1.5));
+    // ramming a police car is a crime
+    if (mine && other && (other.key === 'cars/police' || car.key === 'cars/police') && strength > 4 && wanted.stars < 2 && (other === state.car ? car : other).mode !== 'police') {
+      if (wanted.crime(1)) toast('Assaulting a police car!');
+    }
+    if (!mine) return;
     if (strength > 9) { Sfx.play('crash', { vol: 1, rate: 0.9 + Math.random() * 0.2, minGap: 150 }); haptic(40); state.shake = Math.max(state.shake, 0.5); scareNear(car.x, car.z, 18); }
     else if (strength > 4.5) { Sfx.play('crash2', { vol: 0.8, minGap: 150 }); haptic(20); state.shake = Math.max(state.shake, 0.25); }
     else Sfx.play('bump', { vol: 0.6, minGap: 150 });
   },
   honk() {},
-  onKnock(p) {
-    state.shake = Math.max(state.shake, 0.2);
-    if (Math.random() < 0.5) state.dropped.push({ id: `drop${Math.random()}`, x: p.x, z: p.z, value: 5 + Math.floor(Math.random() * 5) * 5, t: 60 });
+  onKnock(p, car, punched) {
+    state.shake = Math.max(state.shake, punched ? 0.12 : 0.2);
+    if (Math.random() < (punched ? 0.35 : 0.5)) state.dropped.push({ id: `drop${Math.random()}`, x: p.x, z: p.z, value: 5 + Math.floor(Math.random() * 5) * 5, t: 60 });
+    const amount = p.cop ? (punched ? 1.5 : 2) : (punched ? 0.4 : 1);
+    if (wanted.crime(amount)) toast(p.cop ? 'Assaulting an officer!' : 'The police are after you!');
   },
+  onBurning(car) {
+    if (car === state.car) toast('Your car is on fire — get out!', 2200);
+  },
+  onExplode(car) {
+    const d = Math.hypot(car.x - player.x, car.z - player.z);
+    state.shake = Math.max(state.shake, d < 30 ? 1.2 - d / 30 : 0);
+    haptic(d < 20 ? [50, 30, 80] : 20);
+    scareNear(car.x, car.z, 25);
+    if (car === state.car) { hurt(999, car.x, car.z); return; }
+    if (!state.car && d < 7) hurt((7 - d) * 28, car.x, car.z, true);
+    if (car.lastHitByPlayer || d < 12) if (wanted.crime(1)) toast('Explosion! Police incoming');
+  },
+  onCopContact(cop, dt) { if (!state.car && !state.dead) wanted.copContact(dt, player.speed); },
 };
 
 // ---------------------------------------------------------------- enter / exit cars
 function enterCar(car) {
+  if (car.mode === 'wreck') { toast('This car is wrecked'); return; }
+  if (car.burnT !== undefined) { toast('Too hot — it\'s on fire!'); return; }
+  if (car.mode === 'police') { toast('Not while it\'s chasing you'); return; }
   if (car.mode === 'ai') {
     // carjack: the driver jumps out and runs
     const [fx, fz] = fwd(car.h);
     spawnFleeing(car.x - fz * 1.6, car.z + fx * 1.6, player.x, player.z);
     toast('Car stolen!');
+    wanted.crime(0.5);
   }
   car.mode = 'player';
   car.vx = Math.sin(car.h) * car.speed; car.vz = Math.cos(car.h) * car.speed;
@@ -119,7 +157,7 @@ function enterCar(car) {
 
 function exitCar() {
   const car = state.car;
-  if (Math.abs(car.speed) > 9) { toast('Slow down to get out'); return; }
+  if (Math.abs(car.speed) > 9 && car.burnT === undefined) { toast('Slow down to get out'); return; }
   const [fx, fz] = fwd(car.h);
   // step out on the driver's side, or the other side if blocked
   for (const side of [1, -1]) {
@@ -134,6 +172,52 @@ function exitCar() {
   document.body.classList.remove('in-car');
   Sfx.play('doorclose', { vol: 0.8 });
   haptic(15);
+}
+
+// ---------------------------------------------------------------- health, wasted, busted
+function hurt(amount, fromX, fromZ, knock = false) {
+  if (state.dead) return;
+  state.health = Math.max(0, state.health - amount);
+  state.hurtT = 0;
+  state.shake = Math.max(state.shake, Math.min(0.6, amount / 60));
+  haptic(30);
+  if (knock && !state.car) player.knockDown(fromX, fromZ, 6);
+  if (state.health <= 0) die('wasted');
+}
+
+function die(kind) {
+  if (state.dead) return;
+  state.dead = true;
+  const lost = Math.round(state.cash * (kind === 'busted' ? 0.2 : 0.1));
+  state.cash -= lost;
+  Save.set('cash', state.cash);
+  $('cash').textContent = `$${state.cash.toLocaleString()}`;
+  $('death').classList.toggle('busted', kind === 'busted');
+  $('death-text').textContent = kind === 'busted' ? 'BUSTED' : 'WASTED';
+  $('death-sub').textContent = lost > 0 ? `-$${lost.toLocaleString()} ${kind === 'busted' ? 'fine' : 'hospital bill'}` : (kind === 'busted' ? 'Booked at the station' : 'Patched up at the hospital');
+  $('death').classList.remove('hidden');
+  Sfx.play('lose', { vol: 0.9 });
+  Sfx.siren(0);
+  setTimeout(() => respawn(kind), 3200);
+}
+
+function respawn(kind) {
+  if (state.car) {
+    state.car.mode = state.car.wreck ? 'wreck' : 'parked';
+    state.car = null;
+    document.body.classList.remove('in-car');
+  }
+  const spot = kind === 'busted' ? POLICE_HQ : HOSPITAL;
+  player.x = spot.x; player.z = spot.z; player.h = Math.PI; player.downT = 0;
+  player.setVisible(true);
+  wanted.clear();
+  for (let i = peds.length - 1; i >= 0; i--) if (peds[i].cop) peds.splice(i, 1);
+  state.health = 100;
+  state.dead = false;
+  state.camYaw = player.h;
+  firstFrame = true;
+  state.liveKey = '';
+  $('death').classList.add('hidden');
 }
 
 // ---------------------------------------------------------------- camera
@@ -207,6 +291,24 @@ function drawMinimap() {
   }
   mmx.fillStyle = '#6be38f';
   for (const pk of visiblePickups) { mmx.beginPath(); mmx.arc(pk.x, pk.z, 3.5, 0, Math.PI * 2); mmx.fill(); }
+  const blink = Math.floor(performance.now() / 250) % 2;
+  for (const c of cars) {
+    if (c.mode !== 'police') continue;
+    mmx.fillStyle = blink ? '#ff3b3b' : '#3b7bff';
+    mmx.beginPath(); mmx.arc(c.x, c.z, 6, 0, Math.PI * 2); mmx.fill();
+  }
+  for (const p of peds) if (p.cop && p.state === 'chase') { mmx.fillStyle = '#8fb0ff'; mmx.beginPath(); mmx.arc(p.x, p.z, 3.5, 0, Math.PI * 2); mmx.fill(); }
+  for (const spot of [HOSPITAL, POLICE_HQ]) {
+    mmx.save();
+    mmx.translate(spot.x, spot.z);
+    mmx.scale(-1, 1);
+    mmx.rotate(-(state.camYaw + Math.PI));
+    mmx.fillStyle = spot === HOSPITAL ? '#ff4d5a' : '#3b6bff';
+    mmx.beginPath(); mmx.arc(0, 0, 10, 0, Math.PI * 2); mmx.fill();
+    mmx.fillStyle = '#fff'; mmx.font = '900 13px sans-serif'; mmx.textAlign = 'center'; mmx.textBaseline = 'middle';
+    mmx.fillText(spot.label, 0, 1);
+    mmx.restore();
+  }
   mmx.restore();
   // player arrow
   const h = state.car ? state.car.h : player.h;
@@ -254,6 +356,7 @@ function step(now) {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   const inp = readInput();
+  if (state.dead) { inp.jx = inp.jy = 0; inp.gas = inp.brake = inp.hand = inp.run = false; inp.tapped.clear(); }
 
   if (state.car) {
     const throttle = inp.gas ? 1 : inp.brake ? -1 : (Math.abs(inp.jy) > 0.25 ? inp.jy : 0);
@@ -264,7 +367,26 @@ function step(now) {
     // the stick is relative to the camera
     const fx = Math.sin(state.camYaw), fz = Math.cos(state.camYaw);
     const rx = -Math.cos(state.camYaw), rz = Math.sin(state.camYaw);
+    if (inp.tapped.has('punch') && player.punch()) {
+      setTimeout(() => {
+        const hit = punchAt(player.x, player.z, player.h, ctx);
+        if (!hit) Sfx.play('step2', { vol: 0.3, rate: 1.6 });
+        else haptic(20);
+      }, 140);
+    }
     player.update(dt, fx * inp.jy + rx * inp.jx, fz * inp.jy + rz * inp.jx, inp.run);
+    // getting hit by a car hurts
+    for (const c of cars) {
+      if (Math.abs(c.speed) < 4 || Math.abs(c.x - player.x) > 4 || Math.abs(c.z - player.z) > 4) continue;
+      const [cfx, cfz] = fwd(c.h);
+      for (const off of [1.1, -1.1]) {
+        if (Math.hypot(player.x - (c.x + cfx * off), player.z - (c.z + cfz * off)) < 1.3 && !(player.downT > 0)) {
+          hurt(Math.abs(c.speed) * 3.2, c.x, c.z, true);
+          Sfx.play('hit', { vol: 1 });
+          if (c.mode === 'ai') { c.bumped = 3; c.speed = 0; }
+        }
+      }
+    }
     // bump into cars instead of walking through them
     for (const c of cars) {
       if (Math.abs(c.x - player.x) > 4 || Math.abs(c.z - player.z) > 4) continue;
@@ -291,13 +413,27 @@ function step(now) {
 
   ctx.px = player.x; ctx.pz = player.z;
   ctx.extra = state.car ? peds : [...peds, player];
+  ctx.time = now / 1000;
+  const tgt = state.dead ? null : state.car
+    ? { x: state.car.x, z: state.car.z, vx: state.car.vx, vz: state.car.vz, onFoot: false }
+    : { x: player.x, z: player.z, vx: 0, vz: 0, onFoot: true };
+  ctx.target = wanted.stars > 0 ? tgt : null;
+  const w = wanted.update(dt, tgt ?? { x: player.x, z: player.z, onFoot: true }, player.x, player.z, state.live, state.bounds);
+  if (w.escaped) toast('You lost the police', 2000);
+  Sfx.siren(wanted.stars > 0 && !state.dead ? Math.max(0, 1 - (w.nearest ?? 999) / 90) : 0);
+  // health comes back slowly when you stay out of trouble
+  state.hurtT += dt;
+  if (state.hurtT > 7 && state.health < 100 && !state.dead) state.health = Math.min(100, state.health + dt * 4);
 
   updateCamera(dt, inp.look);
   updateFrustum();
   stream(player.x, player.z);
   beginBlobs();
   updateCars(dt, ctx);
-  updatePeds(dt, { px: player.x, pz: player.z, playerCar: state.car, onKnock: ctx.onKnock });
+  updatePeds(dt, { px: player.x, pz: player.z, playerCar: state.car, onKnock: ctx.onKnock,
+    copTarget: wanted.stars > 0 && !state.dead ? (state.car ?? player) : null, onCopContact: ctx.onCopContact });
+  updateFx(dt);
+  if (wanted.busted >= 0.99 && !state.dead) die('busted');
   updatePickups(dt, now / 1000);
   endBlobs();
   placeSun(player.x, player.z);
@@ -306,7 +442,16 @@ function step(now) {
   hudT += dt;
   if (hudT > 0.1) {
     hudT = 0;
-    if (state.car) $('speed').textContent = Math.round(Math.abs(state.car.speed) * 3.6);
+    if (state.car) {
+      $('speed').textContent = Math.round(Math.abs(state.car.speed) * 3.6);
+      $('car-fill').style.width = `${Math.max(0, state.car.hp)}%`;
+    }
+    $('hp-fill').style.width = `${state.health}%`;
+    const stars = wanted.stars;
+    [...$('stars').children].forEach((el, i) => el.classList.toggle('on', i < stars));
+    $('stars').classList.toggle('blink', wanted.evading);
+    $('busted-meter').classList.toggle('hidden', wanted.busted <= 0.02);
+    $('busted-fill').style.width = `${wanted.busted * 100}%`;
     drawMinimap();
   }
   saveT += dt;
@@ -358,7 +503,7 @@ async function boot() {
   initInput();
   setupSettings();
   $('cash').textContent = `$${state.cash.toLocaleString()}`;
-  window.__city = { state, player, cars, peds, settings };
+  window.__city = { state, player, cars, peds, settings, wanted, die, hurt };
 
   $('loading').classList.add('fade');
   setTimeout(() => $('loading').classList.add('hidden'), 400);

@@ -6,6 +6,7 @@ import { MODELS, CAR_TYPES, TRAFFIC_TYPES } from './assets.js';
 import { scene, inView, blob } from './gfx.js';
 import { collideCircle, roadCentre } from './world.js';
 import { Sfx, haptic } from '../core/audio.js';
+import { emitSmoke, emitFire, explosion } from './fx.js';
 
 let nextId = 1;
 export const cars = [];
@@ -182,12 +183,14 @@ function driveAI(c, dt, sim, ctx) {
   c.wheel += step * 2.4;
 }
 
-// ---------------------------------------------------------------- player driving (arcade physics)
-export function drivePlayer(c, dt, input, ctx) {
+// ---------------------------------------------------------------- driving physics (player + police)
+export function drivePlayer(c, dt, input, ctx) { return driveCar(c, dt, input, ctx); }
+export function driveCar(c, dt, input, ctx) {
+  if (c.burnT !== undefined) input = { throttle: 0, steer: 0, handbrake: true };
   const [fx, fz] = fwd(c.h), [rx, rz] = right(c.h);
   let vF = c.vx * fx + c.vz * fz;
   let vR = c.vx * rx + c.vz * rz;
-  const MAXF = 34, MAXR = 10;
+  const MAXF = c.mode === 'police' ? 31 : 34, MAXR = 10;
   const t = input.throttle;
   if (t > 0) vF += 17 * t * Math.max(0.15, 1 - vF / MAXF) * dt;
   else if (t < 0) {
@@ -222,12 +225,12 @@ export function drivePlayer(c, dt, input, ctx) {
     if (vn < 0) {
       c.vx -= 1.35 * vn * hit.nx; c.vz -= 1.35 * vn * hit.nz;
       c.vx *= 0.8; c.vz *= 0.8;
-      ctx.impact(-vn, c);
+      ctx.impact(-vn, c, null);
     }
   }
   // other cars
   for (const o of nearby(c.x, c.z, 5)) {
-    if (o === c || o.isPed || o.isPlayer) continue;
+    if (o === c || o.isPed || o.isPlayer || o.wreckOnly) continue;
     for (const a of [1.0, -1.0]) for (const b of [1.0, -1.0]) {
       const [ofx, ofz] = fwd(o.h);
       const ax = c.x + nfx * a, az = c.z + nfz * a, bx = o.x + ofx * b, bz = o.z + ofz * b;
@@ -241,10 +244,94 @@ export function drivePlayer(c, dt, input, ctx) {
         c.vx -= 1.4 * vn * nx; c.vz -= 1.4 * vn * nz;
         c.vx *= 0.85; c.vz *= 0.85;
         if (o.mode === 'ai') { o.bumped = 2.5; o.speed = 0; if (-vn > 6) { o.ai.state = 'drive'; o.ai.I = null; } }
+        if (o.mode === 'parked' || o.mode === 'wreck' || o.mode === 'police' || o.mode === 'player') { o.vx = (o.vx ?? 0) - vn * nx * 0.5; o.vz = (o.vz ?? 0) - vn * nz * 0.5; }
         ctx.impact(-vn, c, o);
       }
     }
   }
+}
+
+// ---------------------------------------------------------------- damage
+export function damageCar(c, amount, ctx) {
+  if (c.mode === 'wreck' || amount <= 0) return;
+  c.hp -= amount;
+  if (c.hp <= 0 && c.burnT === undefined) {
+    c.hp = 0;
+    c.burnT = c.mode === 'player' ? 4 : 2.5 + Math.random() * 2;   // burns, then blows
+    ctx.onBurning?.(c);
+  }
+}
+
+function explode(c, ctx) {
+  c.mode = 'wreck';
+  c.wreck = true;
+  c.burnT = undefined;
+  c.speed = 0;
+  c.wreckT = 40;
+  explosion(c.x, c.z);
+  Sfx.play('explode', { vol: 1 });
+  Sfx.play('explode_low', { vol: 1 });
+  ctx.onExplode?.(c);
+  // the blast hurts nearby cars too (chain reactions)
+  for (const o of cars) {
+    if (o === c || o.mode === 'wreck') continue;
+    const d = Math.hypot(o.x - c.x, o.z - c.z);
+    if (d < 7) {
+      damageCar(o, (7 - d) * 14, ctx);
+      const k = (7 - d) * 1.6 / Math.max(d, 0.5);
+      o.vx = (o.vx ?? 0) + (o.x - c.x) * k; o.vz = (o.vz ?? 0) + (o.z - c.z) * k;
+      if (o.mode === 'ai') { o.mode = 'parked'; o.vx = (o.x - c.x) * k; o.vz = (o.z - c.z) * k; }
+    }
+  }
+}
+
+function burnAndSmoke(c, dt, ctx) {
+  if (c.mode === 'wreck') {
+    c.wreckT -= dt;
+    if (Math.random() < dt * 4 && inView(c.x, c.z, 3)) emitSmoke(c.x, 1.2, c.z, true);
+    return;
+  }
+  if (c.burnT !== undefined) {
+    c.burnT -= dt;
+    if (inView(c.x, c.z, 3)) {
+      for (let i = 0; i < 3; i++) emitFire(c.x + Math.sin(c.h) * 1.1, 1, c.z + Math.cos(c.h) * 1.1);
+      if (Math.random() < dt * 14) emitSmoke(c.x, 1.6, c.z, true);
+    }
+    if (Math.random() < dt * 2) Sfx.play('fire', { vol: 0.35, minGap: 400 });
+    if (c.burnT <= 0) explode(c, ctx);
+    return;
+  }
+  if (c.hp < 45 && inView(c.x, c.z, 3) && Math.random() < dt * (c.hp < 20 ? 14 : 6)) {
+    emitSmoke(c.x + Math.sin(c.h) * 1.2, 1.1, c.z + Math.cos(c.h) * 1.2, c.hp < 20);
+  }
+}
+
+// ---------------------------------------------------------------- police pursuit
+function drivePolice(c, dt, ctx) {
+  const t = ctx.target;
+  if (!t) { driveCar(c, dt, { throttle: -0.3, steer: 0, handbrake: false }, ctx); return; }
+  // aim slightly ahead of a moving target
+  const tx = t.x + (t.vx ?? 0) * 0.6, tz = t.z + (t.vz ?? 0) * 0.6;
+  const dx = tx - c.x, dz = tz - c.z, dist = Math.hypot(dx, dz);
+  const diff = wrapAngle(Math.atan2(dx, dz) - c.h);
+  let steer = THREE.MathUtils.clamp(-diff * 2.4, -1, 1);
+  let throttle = dist > 14 ? 1 : dist > 6 ? 0.55 : (t.onFoot ? -0.6 : 0.35);
+  if (Math.abs(diff) > 2.2 && dist < 18) { throttle = -0.8; steer = -steer; }   // back up and turn round
+  // unstick: if pushing but not moving, reverse for a moment
+  c.stuck = (c.stuck ?? 0);
+  if (throttle > 0.3 && Math.abs(c.speed) < 1.2) c.stuck += dt; else c.stuck = Math.max(0, c.stuck - dt * 2);
+  if (c.reverseT > 0) { c.reverseT -= dt; throttle = -1; steer = -steer; }
+  else if (c.stuck > 1.1) { c.reverseT = 0.9; c.stuck = 0; }
+  driveCar(c, dt, { throttle, steer, handbrake: Math.abs(diff) > 1.2 && Math.abs(c.speed) > 12 }, ctx);
+}
+
+export function spawnPolice(x, z, h) {
+  const car = {
+    id: nextId++, key: 'cars/police', x, z, h, speed: 0, vx: 0, vz: 0, wheel: 0, steer: 0,
+    mode: 'police', maxSpeed: 30, hp: 100,
+  };
+  cars.push(car);
+  return car;
 }
 
 // Abandoned cars roll to a stop
@@ -261,33 +348,61 @@ function coast(c, dt) {
 // ---------------------------------------------------------------- update + draw
 export function updateCars(dt, ctx) {
   buildGrid(ctx.extra);
-  for (const c of cars) {
+  for (const c of [...cars]) {
     if (c.mode === 'ai') {
       const sim = Math.abs(c.x - ctx.px) + Math.abs(c.z - ctx.pz) < 80;
       driveAI(c, dt, sim, ctx);
-    } else if (c.mode === 'parked') coast(c, dt);
+    } else if (c.mode === 'police') drivePolice(c, dt, ctx);
+    else if (c.mode === 'parked' || c.mode === 'wreck') coast(c, dt);
+    burnAndSmoke(c, dt, ctx);
   }
-  drawCars();
+  // old wrecks get towed (out of sight)
+  for (let i = cars.length - 1; i >= 0; i--) if (cars[i].mode === 'wreck' && cars[i].wreckT < 0 && !inView(cars[i].x, cars[i].z, 3)) cars.splice(i, 1);
+  drawCars(ctx.time ?? 0);
 }
 
 const pools = new Map();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 const _w = new THREE.Matrix4(), _t = new THREE.Matrix4(), _r = new THREE.Matrix4(), _p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-function drawCars() {
+const lightGeo = new THREE.BoxGeometry(0.32, 0.14, 0.22);
+const lightRed = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0xff2a2a }), 32);
+const lightBlue = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0x2a7bff }), 32);
+for (const l of [lightRed, lightBlue]) { l.frustumCulled = false; l.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(l); }
+
+function drawCars(time) {
   const byKey = new Map();
+  let nr = 0, nb = 0;
   for (const c of cars) {
     if (!inView(c.x, c.z, 3)) continue;
     blob(c.x, c.z, 2.3, 4.1, c.h);
-    if (!byKey.has(c.key)) byKey.set(c.key, []);
-    byKey.get(c.key).push(c);
+    const k = c.wreck ? `${c.key}#wreck` : c.key;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(c);
+    // flashing light bar on police cars
+    if (c.key === 'cars/police' && !c.wreck && (c.mode === 'police' || c.sirenOn)) {
+      const flip = Math.floor(time * 6 + c.id) % 2 === 0;
+      const [fx, fz] = fwd(c.h), [rx, rz] = right(c.h);
+      for (const side of [-1, 1]) {
+        const red = (side < 0) === flip;
+        const bright = 1.0;
+        _m.compose(_v.set(c.x + rx * 0.28 * side - fx * 0.05, 1.42, c.z + rz * 0.28 * side - fz * 0.05), _q.setFromAxisAngle(Y, c.h), _p.set(bright, red ? 1.4 : 1, 1));
+        if (red) { if (nr < 32) lightRed.setMatrixAt(nr++, _m); } else if (nb < 32) lightBlue.setMatrixAt(nb++, _m);
+      }
+    }
   }
-  for (const key of CAR_TYPES) {
+  lightRed.count = nr; lightBlue.count = nb;
+  lightRed.instanceMatrix.needsUpdate = lightBlue.instanceMatrix.needsUpdate = true;
+  for (const key of [...CAR_TYPES, ...CAR_TYPES.map((k) => `${k}#wreck`)]) {
     const list = byKey.get(key) ?? [];
     let pool = pools.get(key);
+    if (!pool && !list.length) continue;
+    const base = key.split('#')[0], wreck = key.endsWith('#wreck');
     if (!pool || pool[0].instanceMatrix.count < list.length) {
       if (pool) for (const im of pool) { scene.remove(im); im.dispose(); }
-      pool = MODELS[key].parts.map((p) => {
-        const im = new THREE.InstancedMesh(p.geometry, p.material, Math.max(24, list.length * 2));
+      pool = MODELS[base].parts.map((p) => {
+        let mat = p.material;
+        if (wreck) { mat = p.material.clone(); mat.color.multiplyScalar(0.22); }
+        const im = new THREE.InstancedMesh(p.geometry, mat, Math.max(wreck ? 8 : 24, list.length * 2));
         im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         scene.add(im);
@@ -297,7 +412,7 @@ function drawCars() {
     }
     list.forEach((c, j) => {
       _m.compose(_v.set(c.x, 0, c.z), _q.setFromAxisAngle(Y, c.h + (c.lean ?? 0) * 0), ONE);
-      MODELS[key].parts.forEach((p, i) => {
+      MODELS[base].parts.forEach((p, i) => {
         if (p.wheel) {
           _p.setFromMatrixPosition(p.matrix);
           _w.makeTranslation(_p.x, _p.y, _p.z);
