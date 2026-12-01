@@ -2,7 +2,7 @@
 // Drawn in instanced batches; AI follows lanes and turns with smooth curves.
 import * as THREE from '../lib/three.bundle.js';
 import { TILE, CHUNK, WORLD, LANE, DIRS, ROAD_HALF, settings } from './config.js';
-import { MODELS, CAR_TYPES, TRAFFIC_TYPES } from './assets.js';
+import { MODELS, CAR_TYPES, TRAFFIC_TYPES, CAR_STATS } from './assets.js';
 import { scene, inView, blob } from './gfx.js';
 import { collideCircle, roadCentre, lightState } from './world.js';
 import { Sfx, haptic } from '../core/audio.js';
@@ -45,6 +45,7 @@ export function syncTraffic(live, bounds, px, pz) {
   for (let i = cars.length - 1; i >= 0; i--) {
     const c = cars[i];
     if (c.mode === 'player') continue;
+    if (c.owned && Math.hypot(c.x - px, c.z - pz) < 260) continue;
     const out = c.x < bounds.x0 - 10 || c.x > bounds.x1 + 10 || c.z < bounds.z0 - 10 || c.z > bounds.z1 + 10;
     const stale = c.mode === 'ai' && (c.stallT ?? 0) > 20 && !inView(c.x, c.z, 3);
     if (out || stale) cars.splice(i, 1);
@@ -252,15 +253,16 @@ export function driveCar(c, dt, input, ctx) {
   const [fx, fz] = fwd(c.h), [rx, rz] = right(c.h);
   let vF = c.vx * fx + c.vz * fz;
   let vR = c.vx * rx + c.vz * rz;
-  const MAXF = c.mode === 'police' ? 31 : 34, MAXR = 10;
+  const st = CAR_STATS[c.key] ?? CAR_STATS['cars/sedan'];
+  const MAXF = c.mode === 'police' ? 31 : st.top, MAXR = 10;
   const t = input.throttle;
-  if (t > 0) vF += 17 * t * Math.max(0.15, 1 - vF / MAXF) * dt;
+  if (t > 0) vF += 17 * st.acc * t * Math.max(0.15, 1 - vF / MAXF) * dt;
   else if (t < 0) {
     if (vF > 0.5) vF -= 30 * -t * dt;                        // brake
     else vF = Math.max(-MAXR, vF - 10 * -t * dt);            // reverse
   }
   vF -= vF * 0.22 * dt + Math.sign(vF) * Math.min(Math.abs(vF), (t === 0 ? 2.2 : 0.4) * dt);
-  const grip = input.handbrake ? 1.4 : 8.5;
+  const grip = input.handbrake ? 1.4 : 8.5 * st.grip;
   vR *= Math.exp(-grip * dt);
   if (input.handbrake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 6 * dt);
 

@@ -9,6 +9,10 @@ import { cars, syncTraffic, updateCars, drivePlayer, nearestCar, spawnAICar, fwd
 import { player, peds, syncPeds, updatePeds, spawnFleeing, scareNear, punchAt } from './city/people.js';
 import { wanted } from './city/wanted.js';
 import { updateFx, sparks } from './city/fx.js';
+import { PLACES, DEALER_STOCK, GARAGE_SLOTS, econ } from './city/economy.js';
+import { jobs, fmt } from './city/jobs.js';
+import { showMarkers } from './city/markers.js';
+import { CAR_STATS } from './city/assets.js';
 import { initInput, readInput } from './city/input.js';
 import { Sfx, haptic } from './core/audio.js';
 import { Save } from './core/save.js';
@@ -156,9 +160,10 @@ function enterCar(car) {
   haptic(15);
 }
 
-function exitCar() {
+function exitCar(force = false) {
   const car = state.car;
-  if (Math.abs(car.speed) > 9 && car.burnT === undefined) { toast('Slow down to get out'); return; }
+  if (!force && Math.abs(car.speed) > 9 && car.burnT === undefined) { toast('Slow down to get out'); return; }
+  if (jobs.active && jobs.active.type !== 'race') { jobs.cancel(); toast('Job cancelled', 1500); }
   const [fx, fz] = fwd(car.h);
   // step out on the driver's side, or the other side if blocked
   for (const side of [1, -1]) {
@@ -175,6 +180,122 @@ function exitCar() {
   haptic(15);
 }
 
+// ---------------------------------------------------------------- money places, jobs, menus
+function spawnParked(key, x, z, h) {
+  const [cx, cz] = chunkOf(x, z);
+  const c = spawnAICar(cx, cz, { key });
+  Object.assign(c, { x, z, h, mode: 'parked', speed: 0, vx: 0, vz: 0, owned: true });
+  // nudge any car already sitting there out of the way
+  for (const o of cars) if (o !== c && Math.hypot(o.x - x, o.z - z) < 4 && o.mode !== 'player') { o.x += 6; }
+  return c;
+}
+
+function closeMenu() { $('menu').classList.add('hidden'); }
+function openMenu(title, sub, rows) {
+  $('menu-title').textContent = title;
+  $('menu-sub').textContent = sub ?? '';
+  const list = $('menu-list');
+  list.innerHTML = '';
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'mrow';
+    row.innerHTML = `<div class="info"><b>${r.name}</b><small>${r.small ?? ''}</small></div>`;
+    if (r.button) {
+      const b = document.createElement('button');
+      b.textContent = r.button;
+      b.disabled = !!r.disabled;
+      onTap(b, () => r.onClick());
+      row.appendChild(b);
+    }
+    list.appendChild(row);
+  }
+  $('menu').classList.remove('hidden');
+}
+
+const bar = (v) => `<span class="statbar"><i style="width:${Math.round(v * 100)}%"></i></span>`;
+function dealerMenu(place) {
+  openMenu('Car Dealership', `You have $${state.cash.toLocaleString()}. Bought cars wait outside — store them in your garage (G) to keep them.`,
+    DEALER_STOCK.map((car) => ({
+      name: car.name,
+      small: `$${car.price.toLocaleString()} · speed${bar((car.top - 20) / 30)} grip${bar((car.grip - 0.7) / 0.8)}`,
+      button: state.cash >= car.price ? 'Buy' : 'Need $',
+      disabled: state.cash < car.price,
+      onClick() {
+        addCash(-car.price);
+        spawnParked(car.key, place.x, place.z + 6, Math.PI);
+        Sfx.play('coin', { vol: 1, rate: 0.8 });
+        toast(`Bought a ${car.name}! It's waiting outside`, 2200);
+        closeMenu();
+      },
+    })));
+}
+
+function garageMenu(place) {
+  const rows = econ.garage.map((key, i) => ({
+    name: CAR_STATS[key]?.name ?? key,
+    small: 'Stored',
+    button: 'Take out',
+    onClick() {
+      const k = econ.takeCar(i);
+      spawnParked(k, place.x, place.z + 6, Math.PI);
+      toast(`Your ${CAR_STATS[k]?.name ?? 'car'} is ready`, 1800);
+      closeMenu();
+    },
+  }));
+  if (!rows.length) rows.push({ name: 'Garage is empty', small: 'Drive a car into the blue G marker to store it here.' });
+  openMenu('Garage', `${econ.garage.length} of ${GARAGE_SLOTS} spaces used`, rows);
+}
+
+function propertyMenu(place) {
+  const owned = econ.owned.includes(place.id);
+  openMenu(place.name, owned ? 'You own this business.' : 'Businesses pay you every minute, and half rate while you are away (up to 8 hours).', [{
+    name: owned ? 'Owned' : `$${place.price.toLocaleString()}`,
+    small: `Earns $${place.income}/min`,
+    button: owned ? null : (state.cash >= place.price ? 'Buy' : 'Need $'),
+    disabled: state.cash < place.price,
+    onClick() {
+      addCash(-place.price);
+      econ.buyProperty(place.id);
+      Sfx.play('win', { vol: 0.8 });
+      toast(`You bought ${place.name}! +$${place.income}/min`, 2400);
+      closeMenu();
+    },
+  }]);
+}
+
+// What the context button should do right now
+function contextAction() {
+  const car = state.car;
+  const p = car ?? player;
+  const zone = PLACES.find((pl) => Math.hypot(pl.x - p.x, pl.z - p.z) < pl.radius + (car ? 2 : 0.5));
+  if (jobs.active) return null;
+  if (zone) {
+    if (zone.kind === 'garage') {
+      if (car) return car.key === 'cars/police' ? { label: 'Can\'t store police cars', disabled: true }
+        : { label: econ.garage.length >= GARAGE_SLOTS ? 'Garage full' : 'Store car in garage', disabled: econ.garage.length >= GARAGE_SLOTS, run: () => {
+          econ.storeCar(car.key);
+          const c = car; exitCar(true); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1);
+          toast('Car stored', 1600);
+        } };
+      return { label: 'Open garage', run: () => garageMenu(zone) };
+    }
+    if (zone.kind === 'dealer') return { label: 'Browse cars', run: () => dealerMenu(zone) };
+    if (zone.kind === 'race') {
+      const best = econ.best(zone.id);
+      if (!car) return { label: `${zone.name}: bring a car`, disabled: true };
+      return { label: `Start race · $${zone.reward}${best ? ` · best ${fmt(best)}` : ''}`, run: () => { jobs.startRace(zone); toast('Hit every checkpoint before par time!', 2000); } };
+    }
+    if (zone.kind === 'property') {
+      const owned = econ.owned.includes(zone.id);
+      return { label: owned ? `${zone.name} · $${zone.income}/min` : `${zone.name} · $${zone.price.toLocaleString()}`, run: () => propertyMenu(zone) };
+    }
+  }
+  if (car && jobs.canTaxi(car)) return { label: '🚕 Start taxi job', run: () => { jobs.startTaxi(car.x, car.z); toast('Pick up the passenger at the marker', 2000); } };
+  if (car && jobs.canDeliver(car)) return { label: '📦 Start delivery job', run: () => { jobs.startDelivery(car.x, car.z); toast('Deliver 3 packages before time runs out', 2000); } };
+  return null;
+}
+let ctxNow = null;
+
 // ---------------------------------------------------------------- health, wasted, busted
 function hurt(amount, fromX, fromZ, knock = false) {
   if (state.dead) return;
@@ -189,6 +310,7 @@ function hurt(amount, fromX, fromZ, knock = false) {
 function die(kind) {
   if (state.dead) return;
   state.dead = true;
+  if (jobs.active) jobs.cancel();
   const lost = Math.round(state.cash * (kind === 'busted' ? 0.2 : 0.1));
   state.cash -= lost;
   Save.set('cash', state.cash);
@@ -300,18 +422,32 @@ function drawMinimap() {
     mmx.beginPath(); mmx.arc(c.x, c.z, 6, 0, Math.PI * 2); mmx.fill();
   }
   for (const p of peds) if (p.cop && p.state === 'chase') { mmx.fillStyle = '#8fb0ff'; mmx.beginPath(); mmx.arc(p.x, p.z, 3.5, 0, Math.PI * 2); mmx.fill(); }
-  for (const spot of [HOSPITAL, POLICE_HQ]) {
+  for (const spot of [HOSPITAL, POLICE_HQ, ...PLACES]) {
     mmx.save();
     mmx.translate(spot.x, spot.z);
     mmx.scale(-1, 1);
     mmx.rotate(-(state.camYaw + Math.PI));
-    mmx.fillStyle = spot === HOSPITAL ? '#ff4d5a' : '#3b6bff';
+    const col = spot === HOSPITAL ? '#ff4d5a' : spot === POLICE_HQ ? '#3b6bff' : `#${(spot.kind === 'property' && econ.owned.includes(spot.id) ? 0x3fb56b : spot.color).toString(16).padStart(6, '0')}`;
+    mmx.fillStyle = col;
     mmx.beginPath(); mmx.arc(0, 0, 10, 0, Math.PI * 2); mmx.fill();
-    mmx.fillStyle = '#fff'; mmx.font = '900 13px sans-serif'; mmx.textAlign = 'center'; mmx.textBaseline = 'middle';
-    mmx.fillText(spot.label, 0, 1);
+    mmx.fillStyle = '#fff'; mmx.font = '900 12px sans-serif'; mmx.textAlign = 'center'; mmx.textBaseline = 'middle';
+    mmx.fillText(spot.kind === 'property' ? '⌂' : spot.kind === 'race' ? '⚑' : spot.label, 0, 1);
     mmx.restore();
   }
   mmx.restore();
+  // job target: a yellow dot, pinned to the rim when it's off the map
+  const jt = jobs.active?.target;
+  if (jt) {
+    const dx = jt.x - cx, dz = jt.z - cz;
+    const ang = state.camYaw + Math.PI;
+    // same transform as the map: rotate, mirror x
+    let sx = -scale * (dx * Math.cos(ang) + dz * Math.sin(ang)), sy = scale * (-dx * Math.sin(ang) + dz * Math.cos(ang));
+    const d = Math.hypot(sx, sy), maxR = R - 12;
+    if (d > maxR) { sx *= maxR / d; sy *= maxR / d; }
+    mmx.fillStyle = jobs.active.type === 'race' ? '#ff5ad1' : '#ffd23f';
+    mmx.strokeStyle = '#1b2230'; mmx.lineWidth = 3;
+    mmx.beginPath(); mmx.arc(R + sx, R + sy, 9, 0, Math.PI * 2); mmx.stroke(); mmx.fill();
+  }
   // player arrow
   const h = state.car ? state.car.h : player.h;
   mmx.save();
@@ -361,8 +497,9 @@ function step(now) {
   if (state.dead) { inp.jx = inp.jy = 0; inp.gas = inp.brake = inp.hand = inp.run = false; inp.tapped.clear(); }
 
   if (state.car) {
-    const throttle = inp.gas ? 1 : inp.brake ? -1 : (Math.abs(inp.jy) > 0.25 ? inp.jy : 0);
-    drivePlayer(state.car, dt, { throttle, steer: inp.jx, handbrake: inp.hand }, ctx);
+    const holding = jobs.active?.type === 'race' && jobs.active.countdown > 0;
+    const throttle = holding ? 0 : inp.gas ? 1 : inp.brake ? -1 : (Math.abs(inp.jy) > 0.25 ? inp.jy : 0);
+    drivePlayer(state.car, dt, { throttle, steer: inp.jx, handbrake: inp.hand || holding }, ctx);
     player.x = state.car.x; player.z = state.car.z;
     Sfx.engine(true, Math.min(Math.abs(state.car.speed) / 30, 1), Math.max(0, throttle));
   } else {
@@ -435,6 +572,29 @@ function step(now) {
   updatePeds(dt, { px: player.x, pz: player.z, playerCar: state.car, onKnock: ctx.onKnock,
     copTarget: wanted.stars > 0 && !state.dead ? (state.car ?? player) : null, onCopContact: ctx.onCopContact });
   updateFx(dt);
+  // jobs
+  const jt = state.car ?? player;
+  const ev = jobs.update(dt, { x: jt.x, z: jt.z, speed: state.car ? state.car.speed : 0 });
+  if (ev) {
+    if (ev.pay) addCash(ev.pay);
+    if (ev.done) { Sfx.play('win', { vol: 0.9 }); haptic([30, 40, 30]); }
+    if (ev.fail) Sfx.play('lose', { vol: 0.6 });
+    toast(ev.fail ? `${ev.fail}${ev.pay ? ` (+$${ev.pay})` : ''}` : `${ev.msg}${ev.pay ? `  +$${ev.pay}` : ''}`, 2600);
+  }
+  // markers: nearby places + the current job target
+  const mk = [];
+  for (const pl of PLACES) {
+    if (Math.abs(pl.x - player.x) > 150 || Math.abs(pl.z - player.z) > 150) continue;
+    const owned = pl.kind === 'property' && econ.owned.includes(pl.id);
+    if (jobs.active?.type === 'race' && pl.kind === 'race') continue;
+    mk.push({ id: pl.id, x: pl.x, z: pl.z, color: owned ? 0x3fb56b : pl.color, label: pl.label, radius: pl.radius });
+  }
+  const j = jobs.active;
+  if (j) {
+    mk.push({ id: `job-${j.type}-${j.target.x | 0}-${j.target.z | 0}`, x: j.target.x, z: j.target.z, color: j.type === 'race' ? 0xff5ad1 : 0xffd23f, label: j.type === 'race' ? `${j.i + 1}` : j.type === 'taxi' ? (j.stage === 'pickup' ? '🙋' : '📍') : '📦', radius: j.target.r });
+    if (j.type === 'race' && j.next) mk.push({ id: `job-next-${j.next.x | 0}-${j.next.z | 0}`, x: j.next.x, z: j.next.z, color: 0xff5ad1, radius: 7, faint: true });
+  }
+  showMarkers(mk, now / 1000);
   drawSignals(state.visible ?? [], (L) => lightState(L.ix, L.iz, L.axis, ctx.time));
   if (wanted.busted >= 0.99 && !state.dead) die('busted');
   updatePickups(dt, now / 1000);
@@ -454,6 +614,21 @@ function step(now) {
     [...$('stars').children].forEach((el, i) => el.classList.toggle('on', i < stars));
     $('stars').classList.toggle('blink', wanted.evading);
     $('busted-meter').classList.toggle('hidden', wanted.busted <= 0.02);
+    // job panel
+    const jh = jobs.hud();
+    $('job').classList.toggle('hidden', !jh);
+    if (jh) {
+      $('job-title').textContent = jh.title; $('job-line').textContent = jh.line;
+      $('job').classList.toggle('warn', !!jh.warn); $('job').classList.toggle('big', !!jh.big);
+    }
+    // context button
+    ctxNow = state.dead ? null : contextAction();
+    const cb = $('ctx-btn');
+    cb.classList.toggle('hidden', !ctxNow);
+    if (ctxNow) {
+      if (cb.textContent !== ctxNow.label) cb.textContent = ctxNow.label;
+      cb.classList.toggle('disabled', !!ctxNow.disabled);
+    }
     $('busted-fill').style.width = `${wanted.busted * 100}%`;
     drawMinimap();
   }
@@ -462,6 +637,19 @@ function step(now) {
 }
 
 // ---------------------------------------------------------------- settings
+function setupEconomyUI() {
+  onTap($('ctx-btn'), () => { if (ctxNow && !ctxNow.disabled) ctxNow.run(); });
+  onTap($('btn-job-quit'), () => { if (jobs.active) { jobs.cancel(); toast('Job cancelled', 1500); } });
+  onTap($('btn-menu-close'), closeMenu);
+  // business income: offline earnings on launch, then every minute
+  const away = econ.collectIncome(true);
+  if (away > 0) setTimeout(() => { addCash(away); toast(`Your businesses earned $${away.toLocaleString()} while you were away`, 3200); }, 1500);
+  setInterval(() => {
+    const n = econ.collectIncome(false);
+    if (n > 0) { addCash(n); toast(`Business income +$${n.toLocaleString()}`, 1800); }
+  }, 15000);
+}
+
 function setupSettings() {
   const show = () => {
     for (const b of document.querySelectorAll('#seg-quality button')) b.classList.toggle('on', b.dataset.q === settings.quality);
@@ -505,6 +693,7 @@ async function boot() {
 
   initInput();
   setupSettings();
+  setupEconomyUI();
   $('cash').textContent = `$${state.cash.toLocaleString()}`;
   window.__city = { state, player, cars, peds, settings, wanted, die, hurt };
 

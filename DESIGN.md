@@ -48,6 +48,20 @@ Officers get out when you're on foot near a stopped cruiser; staying next to one
 Stay more than 55 m from all police for 7 s + 3.5 s per star and the stars clear (they blink while you're evading).
 Wasted costs 10% of your cash (hospital bill); Busted costs 20% (fine).
 
+## Economy
+| Earn | How |
+|---|---|
+| Cash pickups | Green bills on sidewalks (respawn after 2 min); people sometimes drop cash |
+| Taxi | Get in a taxi, tap **Start taxi job**. Pick up → drop off before the timer; fare = $20 + 0.32/m + time bonus. Chains until you fail or leave the car |
+| Delivery | Van / pickup / delivery truck, tap **Start delivery job**. 3 drops on one timer; $120 each + time bonus |
+| Street races | Drive into a 🏁 marker. Beat par time through all checkpoints: $400 / $700 / $1,200; best times saved |
+| Businesses | Corner Store $1.5k ($25/min), Car Wash $4k ($60), Night Club $9k ($130), Apartments $18k ($250), Downtown Tower $40k ($500) |
+
+| Spend | |
+|---|---|
+| Dealership ($) | Sedan $800 … Sports Coupe $8k, Race Car $15k, Prototype $25k. Bought cars wait outside |
+| Garage (G) | Drive in to store a car (4 spaces); walk in to take one out |
+
 ## Controls
 - **Left thumb:** floating joystick. On foot it moves relative to the camera; in a car it steers (push up/down for gas/brake).
 - **Drag anywhere else:** look around.
@@ -57,5 +71,5 @@ Wasted costs 10% of your cash (hospital bill); Busted costs 20% (fine).
 ## Roadmap
 1. **Core** ✅ — streaming city, walk/run, steal and drive any car, arcade handling with drift, traffic that follows lanes and turns smoothly, pedestrians that flee or get knocked down, collisions, chase camera, minimap, cash, engine sound, quality setting.
 2. **Chaos** ✅ — wanted level (1–5 stars), police cars that hunt and ram you (same physics as yours), officers who chase you on foot and arrest you, punching, health with slow regen, car damage (smoke → fire → explosion → wreck, with chain reactions and flying parts), WASTED / BUSTED with respawn at the hospital or police HQ.
-3. **Economy** — earn money (jobs: taxi, delivery, races), buy cars and a garage that saves them, buy property that pays out.
+3. **Economy** ✅ — taxi fares (any taxi), delivery runs (vans/trucks), 3 timed street races; car dealership with 11 cars that drive differently; garage storing 4 cars; 5 businesses that pay per minute (half rate offline, capped at 8 h).
 4. **Polish** — missions, day/night, radio, more sounds, pause menu.

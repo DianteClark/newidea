@@ -29,6 +29,9 @@ js/city/people.js      player character + crowd (animated near, instanced far)
 js/city/input.js       joystick, look drag, hold buttons, keyboard
 js/city/wanted.js      wanted level, police spawning, arrests
 js/city/fx.js          particles: smoke, fire, sparks, explosions, flying debris
+js/city/economy.js     places, dealership stock, garage, properties, income
+js/city/jobs.js        taxi, delivery and street race jobs
+js/city/markers.js     glowing rings/beams/labels for places and job targets
 assets/city/           Kenney City Kit (commercial, suburban, roads), Car Kit, Mini Characters
 assets/audio/          sound effects (MP3)
 ```
