@@ -1,7 +1,7 @@
 // The city as data: blocks are generated on demand (same result every time),
 // with building placements, collision boxes and cash pickups.
 import * as THREE from '../lib/three.bundle.js';
-import { TILE, CHUNK, WORLD } from './config.js';
+import { TILE, LOT, CHUNK, WORLD } from './config.js';
 import { MODELS, BUILDINGS_DOWNTOWN, BUILDINGS_SUBURB, TREES, ROAD } from './assets.js';
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -30,48 +30,59 @@ export function getChunk(cx, cz) {
     }
   };
 
-  // Roads: a column along the block's west edge and a row along its north edge
-  place(ROAD.cross, ox + TILE / 2, oz + TILE / 2);
-  for (let i = 1; i < 4; i++) {
-    place(ROAD.straight, ox + TILE / 2, oz + i * TILE + TILE / 2, 0);
-    place(ROAD.straight, ox + i * TILE + TILE / 2, oz + TILE / 2, Math.PI / 2);
+  // Roads: a column along the block's west edge and a row along its north edge (8 m wide)
+  place(ROAD.cross, ox + TILE / 2, oz + TILE / 2, 0, TILE);
+  for (let i = 0; i < LOT / TILE; i++) {
+    place(ROAD.straight, ox + TILE / 2, oz + TILE + i * TILE + TILE / 2, 0, TILE);
+    place(ROAD.straight, ox + TILE + i * TILE + TILE / 2, oz + TILE / 2, Math.PI / 2, TILE);
   }
-  for (let i = 1; i < 4; i++) for (let j = 1; j < 4; j++) place(ROAD.pave, ox + i * TILE + TILE / 2, oz + j * TILE + TILE / 2);
+  // Pavement over the whole lot
+  for (let i = 0; i < LOT / TILE; i++) for (let j = 0; j < LOT / TILE; j++) {
+    place(ROAD.pave, ox + TILE + i * TILE + TILE / 2, oz + TILE + j * TILE + TILE / 2, 0, TILE);
+  }
 
   // The lot: downtown towers near the middle of the map, houses further out
   const dist = Math.hypot(cx - WORLD / 2, cz - WORLD / 2);
   const downtown = dist < WORLD * 0.22 + r() * 3;
-  // Buildings are scaled to leave a ~1 m sidewalk between them and every road
+  // Buildings are scaled to leave a ~1.5 m sidewalk between them and every road
   const fit = (key, maxW) => {
     const sz = MODELS[key].box.getSize(new THREE.Vector3());
-    return Math.min(TILE * 0.9, maxW / Math.max(sz.x, sz.z));
+    return Math.min(TILE * 0.6, maxW / Math.max(sz.x, sz.z));
   };
-  const mid = { x: ox + TILE + 7.5, z: oz + TILE + 7.5 };   // centre of the lot
+  const mid = { x: ox + TILE + LOT / 2, z: oz + TILE + LOT / 2 };   // centre of the lot
   if (downtown) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       if (i === 0 && j === 0 && r() < 0.25) continue;          // the odd courtyard
       const key = BUILDINGS_DOWNTOWN[Math.floor(r() * BUILDINGS_DOWNTOWN.length)];
-      place(key, mid.x + i * 4.45, mid.z + j * 4.45, Math.floor(r() * 4) * Math.PI / 2, fit(key, 4.3), true, 0.05);
+      place(key, mid.x + i * 4.2, mid.z + j * 4.2, Math.floor(r() * 4) * Math.PI / 2, fit(key, 4.0), true, 0.05);
     }
   } else {
     for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      if (r() < 0.15) { place(TREES[0], mid.x + i * 3.4, mid.z + j * 3.4, r() * 6, TILE * 1.6, true, 0.9); continue; }
+      if (r() < 0.15) { place(TREES[0], mid.x + i * 3.3, mid.z + j * 3.3, r() * 6, 8, true, 0.9); continue; }
       const key = BUILDINGS_SUBURB[Math.floor(r() * BUILDINGS_SUBURB.length)];
-      place(key, mid.x + i * 3.4, mid.z + j * 3.4, Math.floor(r() * 4) * Math.PI / 2, fit(key, 6.2), true, 0.05);
+      place(key, mid.x + i * 3.3, mid.z + j * 3.3, Math.floor(r() * 4) * Math.PI / 2, fit(key, 5.8), true, 0.05);
     }
-    place(TREES[Math.floor(r() * 2)], mid.x, mid.z, r() * 6, TILE * 1.4, true, 0.9);
+    place(TREES[Math.floor(r() * 2)], mid.x, mid.z, r() * 6, 7, true, 0.9);
   }
-  place(ROAD.light, ox + TILE * 1.08, oz + TILE * 1.08, 0, TILE, true, 0.05);
+  // Street lamp + two traffic lights at the corners next to this block's intersection
+  place(ROAD.light, ox + TILE + LOT / 2, oz + TILE + 0.35, Math.PI / 2, 6, true, 0.05);
+  const lights = [];
+  const sig1 = { x: ox + TILE + 0.5, z: oz + TILE + 0.5 };          // SE corner of intersection (cx, cz)
+  const sig2 = { x: ox + CHUNK - 0.5, z: oz + TILE + 0.5 };         // SW corner of intersection (cx+1, cz)
+  place(ROAD.signal, sig1.x, sig1.z, Math.PI, 7, true, 0.02);
+  place(ROAD.signal, sig2.x, sig2.z, -Math.PI / 2, 7, true, 0.02);
+  lights.push({ x: sig1.x, z: sig1.z, ix: cx, iz: cz, axis: 'ns' });
+  lights.push({ x: sig2.x, z: sig2.z, ix: cx + 1, iz: cz, axis: 'ew' });
 
   // Cash lying around on the sidewalk
   const pickups = [];
   if (r() < 0.18) {
     const side = r() < 0.5;
-    const t = 1.3 + r() * 2.4;
-    pickups.push({ id: `${k}:0`, x: side ? ox + TILE + 0.8 : ox + t * TILE, z: side ? oz + t * TILE : oz + TILE + 0.8, value: 25 + Math.floor(r() * 4) * 25 });
+    const t = TILE + 2 + r() * (LOT - 4);
+    pickups.push({ id: `${k}:0`, x: side ? ox + TILE + 0.9 : ox + t, z: side ? oz + t : oz + TILE + 0.9, value: 25 + Math.floor(r() * 4) * 25 });
   }
 
-  const data = { cx, cz, k, statics, boxes, pickups, downtown };
+  const data = { cx, cz, k, statics, boxes, pickups, downtown, lights };
   chunks.set(k, data);
   return data;
 }
@@ -129,4 +140,14 @@ export function nearestRoadPoint(x, z) {
   const cx = Math.round((x - TILE / 2) / CHUNK), cz = Math.round((z - TILE / 2) / CHUNK);
   const rx = roadCentre(cx), rz = roadCentre(cz);
   return Math.abs(x - rx) < Math.abs(z - rz) ? { x: rx, z, vertical: true } : { x, z: rz, vertical: false };
+}
+
+// Traffic lights: each intersection alternates north-south / east-west green, offset per crossing.
+const CYCLE = 11;
+export function lightState(ix, iz, axis, t) {
+  const off = ((ix * 3.7 + iz * 5.3) % CYCLE + CYCLE) % CYCLE;
+  const p = (t + off) % CYCLE;
+  const ns = p < 4.6 ? 'green' : p < 5.5 ? 'amber' : 'red';
+  const ew = p >= 5.5 && p < 10.1 ? 'green' : p >= 10.1 ? 'amber' : 'red';
+  return axis === 'ns' ? ns : ew;
 }

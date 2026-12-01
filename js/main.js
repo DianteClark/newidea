@@ -1,10 +1,10 @@
 // Open City: boot + main loop.
 import * as THREE from './lib/three.bundle.js';
-import { CHUNK, WORLD, TILE, settings } from './city/config.js';
+import { CHUNK, WORLD, TILE, LANE, SIDEWALK, settings } from './city/config.js';
 import { loadAll } from './city/assets.js';
-import { getChunk, inWorld, chunkOf, pickupActive, collectPickup, collideCircle, roadCentre, boxesNear } from './city/world.js';
+import { getChunk, inWorld, chunkOf, pickupActive, collectPickup, collideCircle, roadCentre, boxesNear, lightState } from './city/world.js';
 import { scene, camera, renderer, initRenderer, applyQuality, updateFrustum, chunkInView, cityLayer, shadowLayer,
-  beginBlobs, endBlobs, drawCash, placeSun } from './city/gfx.js';
+  beginBlobs, endBlobs, drawCash, placeSun, drawSignals } from './city/gfx.js';
 import { cars, syncTraffic, updateCars, drivePlayer, nearestCar, spawnAICar, fwd, wrapAngle, damageCar } from './city/cars.js';
 import { player, peds, syncPeds, updatePeds, spawnFleeing, scareNear, punchAt } from './city/people.js';
 import { wanted } from './city/wanted.js';
@@ -32,8 +32,8 @@ const state = {
 };
 
 // Where you wake up after being wasted / busted
-const HOSPITAL = { x: roadCentre(WORLD / 2 - 6) + TILE / 2 + 0.9, z: roadCentre(WORLD / 2 + 5) + 9, label: 'H' };
-const POLICE_HQ = { x: roadCentre(WORLD / 2 + 5) + TILE / 2 + 0.9, z: roadCentre(WORLD / 2 - 5) + 9, label: 'P' };
+const HOSPITAL = { x: roadCentre(WORLD / 2 - 6) + SIDEWALK, z: roadCentre(WORLD / 2 + 5) + 12, label: 'H' };
+const POLICE_HQ = { x: roadCentre(WORLD / 2 + 5) + SIDEWALK, z: roadCentre(WORLD / 2 - 5) + 12, label: 'P' };
 
 // ---------------------------------------------------------------- browser hygiene
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -74,6 +74,7 @@ function stream(px, pz, force = false) {
   const vis = state.live.filter(chunkInView);
   const vkey = vis.map((c) => c.k).join('|');
   if (vkey !== state.visKey) { state.visKey = vkey; cityLayer.set(vis); }
+  state.visible = vis;
 }
 
 // ---------------------------------------------------------------- feedback
@@ -240,13 +241,14 @@ function updateCamera(dt, look) {
     state.camDist += (8 - state.camDist) * Math.min(1, dt * 2);
   }
   let dist = state.camDist;
-  const height = car ? 6.5 + dist * 0.38 : 7.2;
+  let height = car ? 6.5 + dist * 0.38 : 7.2;
+  if (window.__overhead) { dist = window.__overhead * 0.5; height = window.__overhead; }
   // don't let a building get between the camera and the player
   const sx = -Math.sin(state.camYaw), sz = -Math.cos(state.camYaw);
   const boxes = boxesNear(tx + sx * dist / 2, tz + sz * dist / 2, dist);
   for (let t = 1.2; t <= dist; t += 0.4) {
     const x = tx + sx * t, z = tz + sz * t, y = 1.4 + (height - 1.4) * (t / dist);
-    if (boxes.some((b) => x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && b.h > y)) { dist = Math.max(2.2, t - 0.6); break; }
+    if (boxes.some((b) => b.x1 - b.x0 > 2 && b.z1 - b.z0 > 2 && x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && b.h > y)) { dist = Math.max(2.2, t - 0.6); break; }
   }
   want.set(tx + sx * dist, height, tz + sz * dist);
   if (firstFrame) { camPos.copy(want); firstFrame = false; }
@@ -433,6 +435,7 @@ function step(now) {
   updatePeds(dt, { px: player.x, pz: player.z, playerCar: state.car, onKnock: ctx.onKnock,
     copTarget: wanted.stars > 0 && !state.dead ? (state.car ?? player) : null, onCopContact: ctx.onCopContact });
   updateFx(dt);
+  drawSignals(state.visible ?? [], (L) => lightState(L.ix, L.iz, L.axis, ctx.time));
   if (wanted.busted >= 0.99 && !state.dead) die('busted');
   updatePickups(dt, now / 1000);
   endBlobs();
@@ -455,7 +458,7 @@ function step(now) {
     drawMinimap();
   }
   saveT += dt;
-  if (saveT > 5) { saveT = 0; Save.set('pos', [Math.round(player.x), Math.round(player.z)]); }
+  if (saveT > 5) { saveT = 0; Save.set('pos2', [Math.round(player.x), Math.round(player.z)]); }
 }
 
 // ---------------------------------------------------------------- settings
@@ -481,8 +484,8 @@ async function boot() {
   await loadAll((p) => { $('load-fill').style.width = `${Math.round(p * 100)}%`; });
 
   // start on a sidewalk near downtown (or where you left off), next to a car
-  const saved = Save.get('pos');
-  let sx = roadCentre(WORLD / 2) + TILE / 2 + 0.9, sz = roadCentre(WORLD / 2) + 8;
+  const saved = Save.get('pos2');
+  let sx = roadCentre(WORLD / 2) + SIDEWALK, sz = roadCentre(WORLD / 2) + 12;
   if (saved && saved[0] > 0 && saved[1] > 0 && saved[0] < WORLD * CHUNK && saved[1] < WORLD * CHUNK) { sx = saved[0]; sz = saved[1]; }
   player.init(sx, sz);
   collideCircle(player, 0.35);
@@ -492,8 +495,8 @@ async function boot() {
   const [pcx, pcz] = chunkOf(player.x, player.z);
   const starter = spawnAICar(pcx, pcz, { key: 'cars/sedan-sports' });
   const road = Math.abs(player.x - roadCentre(Math.round((player.x - TILE / 2) / CHUNK))) < Math.abs(player.z - roadCentre(Math.round((player.z - TILE / 2) / CHUNK)));
-  if (road) { starter.x = roadCentre(Math.round((player.x - TILE / 2) / CHUNK)) + 1.25 * Math.sign(player.x - roadCentre(Math.round((player.x - TILE / 2) / CHUNK)) || 1); starter.z = player.z - 2; starter.h = 0; }
-  else { starter.z = roadCentre(Math.round((player.z - TILE / 2) / CHUNK)) + 1.25; starter.x = player.x - 2; starter.h = Math.PI / 2; }
+  if (road) { starter.x = roadCentre(Math.round((player.x - TILE / 2) / CHUNK)) + LANE * Math.sign(player.x - roadCentre(Math.round((player.x - TILE / 2) / CHUNK)) || 1); starter.z = player.z; starter.h = Math.PI; }
+  else { starter.z = roadCentre(Math.round((player.z - TILE / 2) / CHUNK)) + LANE; starter.x = player.x - 2; starter.h = Math.PI / 2; }
   starter.mode = 'parked';
   starter.speed = 0;
   updateCamera(0.016, 0);

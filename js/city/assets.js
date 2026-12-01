@@ -6,7 +6,7 @@ export const BUILDINGS_DOWNTOWN = ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'skyscrape
   .map((n) => `commercial/building-${n}`);
 export const BUILDINGS_SUBURB = ['a', 'c', 'e', 'h', 'i', 'k', 'l', 'o', 'p', 'q', 'r'].map((n) => `suburban/building-type-${n}`);
 export const TREES = ['suburban/tree-large', 'suburban/tree-small'];
-export const ROAD = { straight: 'roads/road-straight', cross: 'roads/road-crossroad', pave: 'roads/tile-low', light: 'roads/light-square' };
+export const ROAD = { straight: 'roads/road-straight', cross: 'roads/road-crossroad', pave: 'roads/tile-low', light: 'roads/light-square', signal: 'roads/traffic-light' };
 export const CAR_TYPES = ['sedan', 'taxi', 'police', 'suv', 'van', 'hatchback-sports', 'truck', 'delivery', 'sedan-sports', 'suv-luxury'].map((n) => `cars/${n}`);
 export const TRAFFIC_TYPES = CAR_TYPES.filter((k) => !k.endsWith('police'));
 export const PEOPLE = ['male-a', 'male-b', 'male-c', 'male-d', 'female-a', 'female-b', 'female-c', 'female-d'].map((n) => `characters/character-${n}`);

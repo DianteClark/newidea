@@ -28,7 +28,8 @@ Rules that keep it fast:
 - Stress test lives at `stress.html` for checking new devices.
 
 ## World
-- 40×40 blocks (800 m square). A block is 20 m: a road row, a road column and a 15×15 m lot.
+- 36×36 blocks (864 m square). A block is 24 m: an 8 m road row (two 4 m lanes), an 8 m road column and a 16×16 m lot with a ~1.8 m sidewalk around the buildings.
+- Every intersection has traffic lights (11 s cycle, offset per crossing). AI cars stop on red, don't enter a crossing they can't clear, yield to oncoming traffic when turning left, only brake for things in their own lane or turning path, and pass parked cars or wrecks using the other lane.
 - Downtown towers near the centre, suburbs further out.
 - Cash pickups on sidewalks (respawn after 2 minutes).
 

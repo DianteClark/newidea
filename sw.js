@@ -1,6 +1,6 @@
 // Service worker: makes the home-screen app load instantly and work offline.
 // BUMP VERSION ON EVERY RELEASE so phones pick up the new files.
-const VERSION = 'city-2';
+const VERSION = 'city-3';
 const CACHE = `opencity-${VERSION}`;
 
 const CORE = [

@@ -2,7 +2,7 @@
 // the rest are drawn in a few instanced batches (from the stress test).
 import * as THREE from '../lib/three.bundle.js';
 import { SkeletonUtils } from '../lib/three.bundle.js';
-import { TILE, CHUNK, DIRS, settings } from './config.js';
+import { TILE, CHUNK, DIRS, SIDEWALK, settings } from './config.js';
 import { MODELS, PEOPLE, PLAYER_MODEL, COP_MODEL } from './assets.js';
 import { scene, inView, blob } from './gfx.js';
 import { collideCircle } from './world.js';
@@ -143,7 +143,7 @@ function sidewalkSpawn(ch) {
     d: vertical ? (Math.random() < 0.5 ? 0 : 2) : (Math.random() < 0.5 ? 1 : 3),
     speed: 1.1 + Math.random() * 0.7, phase: Math.random() * 10, state: 'walk', t: 0,
   };
-  const edge = TILE / 2 + 0.75;
+  const edge = SIDEWALK;
   if (vertical) { p.x = ch.cx * CHUNK + TILE / 2 + side * edge; p.z = ch.cz * CHUNK + TILE + Math.random() * (CHUNK - TILE); }
   else { p.z = ch.cz * CHUNK + TILE / 2 + side * edge; p.x = ch.cx * CHUNK + TILE + Math.random() * (CHUNK - TILE); }
   p.h = Math.atan2(DIRS[p.d][0], DIRS[p.d][1]);

@@ -1,10 +1,10 @@
 // Every vehicle in the city: AI traffic, the player's car and abandoned cars.
 // Drawn in instanced batches; AI follows lanes and turns with smooth curves.
 import * as THREE from '../lib/three.bundle.js';
-import { TILE, CHUNK, WORLD, LANE, DIRS, settings } from './config.js';
+import { TILE, CHUNK, WORLD, LANE, DIRS, ROAD_HALF, settings } from './config.js';
 import { MODELS, CAR_TYPES, TRAFFIC_TYPES } from './assets.js';
 import { scene, inView, blob } from './gfx.js';
-import { collideCircle, roadCentre } from './world.js';
+import { collideCircle, roadCentre, lightState } from './world.js';
 import { Sfx, haptic } from '../core/audio.js';
 import { emitSmoke, emitFire, explosion } from './fx.js';
 
@@ -22,7 +22,7 @@ export function spawnAICar(cx, cz, { key, along } = {}) {
   const vertical = Math.random() < 0.5;
   const d = vertical ? (Math.random() < 0.5 ? 0 : 2) : (Math.random() < 0.5 ? 1 : 3);
   const [ox, oz] = laneOff(d);
-  const t = along ?? (TILE + Math.random() * (CHUNK - TILE * 1.6));
+  const t = along ?? (TILE + 2 + Math.random() * (CHUNK - TILE - 9));
   const x = vertical ? roadCentre(cx) + ox : cx * CHUNK + t;
   const z = vertical ? cz * CHUNK + t : roadCentre(cz) + oz;
   const car = {
@@ -46,7 +46,8 @@ export function syncTraffic(live, bounds, px, pz) {
     const c = cars[i];
     if (c.mode === 'player') continue;
     const out = c.x < bounds.x0 - 10 || c.x > bounds.x1 + 10 || c.z < bounds.z0 - 10 || c.z > bounds.z1 + 10;
-    if (out) cars.splice(i, 1);
+    const stale = c.mode === 'ai' && (c.stallT ?? 0) > 20 && !inView(c.x, c.z, 3);
+    if (out || stale) cars.splice(i, 1);
   }
   let tries = 0;
   while (cars.filter((c) => c.mode === 'ai').length < want && tries++ < want * 3) {
@@ -58,7 +59,7 @@ export function syncTraffic(live, bounds, px, pz) {
 }
 
 function hitsCar(c) {
-  return cars.some((o) => o !== c && Math.abs(o.x - c.x) < 4.5 && Math.abs(o.z - c.z) < 4.5);
+  return cars.some((o) => o !== c && Math.abs(o.x - c.x) < 7 && Math.abs(o.z - c.z) < 7);
 }
 
 // ---------------------------------------------------------------- spatial hash for nearby checks
@@ -117,53 +118,114 @@ function bez(a, c, b, t) {
   return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]];
 }
 
-const APPROACH = 3.4;
+const APPROACH = ROAD_HALF + 1.6;     // stop line distance from the intersection centre
+const axisOf = (d) => (d % 2 === 0 ? 'ns' : 'ew');
+const isLeft = (d, nd) => nd === (d + 1) % 4;   // driving on the right: +z facing, left is +x
+
+// Is anything in my lane (or on my path) within `range` ahead? Returns distance or Infinity.
+function blockedAhead(c, range, ignore) {
+  const [fx, fz] = fwd(c.h);
+  let best = Infinity;
+  for (const o of nearby(c.x + fx * range / 2, c.z + fz * range / 2, range)) {
+    if (o === c || o.down || o === ignore || o.state === 'down') continue;
+    const dx = o.x - c.x, dz = o.z - c.z;
+    const ahead = dx * fx + dz * fz;
+    if (ahead < 0.3 || ahead > range) continue;
+    const side = Math.abs(dx * fz - dz * fx);
+    const width = o.isPed ? 1.1 : (c.ai.state === 'turn' ? 1.5 : 1.25);
+    if (side > width) continue;
+    // ignore cars driving the other way that are side by side (oncoming lane)
+    if (!o.isPed && !o.isPlayer && o.h !== undefined && Math.cos(o.h - c.h) < -0.5 && side > 0.8) continue;
+    if (ahead < best) { best = ahead; c.blocker = o; }
+  }
+  return best;
+}
+
+// Before turning left, wait for oncoming cars close to the crossing
+function oncomingNear(c, I) {
+  const od = (c.ai.d + 2) % 4;
+  for (const o of nearby(I.x, I.z, 16)) {
+    if (o === c || o.mode !== 'ai' || o.ai.d !== od || o.ai.state !== 'drive' || o.speed < 1) continue;
+    const dist = Math.hypot(o.x - I.x, o.z - I.z);
+    if (dist < 15) return true;
+  }
+  return false;
+}
+
+// Is there room on the far side of the crossing? (don't block the box)
+function exitClear(I, nd) {
+  const [nx, nz] = DIRS[nd];
+  const [ox, oz] = laneOff(nd);
+  const ex = I.x + nx * (APPROACH + 3) + ox, ez = I.z + nz * (APPROACH + 3) + oz;
+  for (const o of nearby(ex, ez, 5)) {
+    if (o.isPed || o.isPlayer) continue;
+    if (Math.hypot(o.x - ex, o.z - ez) < 4.2 && (o.speed ?? 0) < 2) return false;
+  }
+  return true;
+}
 
 function driveAI(c, dt, sim, ctx) {
   const ai = c.ai;
-  // speed: brake for anything in front
-  let desired = ai.state === 'turn' ? Math.min(c.maxSpeed, 5.5) : c.maxSpeed;
+  let desired = ai.state === 'turn' ? Math.min(c.maxSpeed, ai.nd === ai.d ? c.maxSpeed : 6) : c.maxSpeed;
   if (c.bumped > 0) { c.bumped -= dt; desired = 0; }
+  const I = ai.I ?? (ai.I = nextIntersection(c));
+  const [dx, dz] = DIRS[ai.d];
+  const [ox, oz] = laneOff(ai.d);
+  const A = [I.x - dx * APPROACH + ox, I.z - dz * APPROACH + oz];
+  const remain = ai.state === 'drive' ? (A[0] - c.x) * dx + (A[1] - c.z) * dz : 0;
+
   if (sim) {
-    const [fx, fz] = fwd(c.h);
-    for (const o of nearby(c.x + fx * 5, c.z + fz * 5, 7)) {
-      if (o === c || o.down) continue;
-      const dx = o.x - c.x, dz = o.z - c.z;
-      const ahead = dx * fx + dz * fz;
-      if (ahead < 0.5 || ahead > 8) continue;
-      const side = Math.abs(dx * fz - dz * fx);
-      if (side > (o.isPed ? 1.3 : 1.7)) continue;
-      desired = Math.min(desired, Math.max(0, (ahead - 3.2) * 1.8));
-      if (o.isPlayer && ahead < 6 && Math.random() < dt * 0.3) ctx.honk?.(c);
+    // keep a gap to whatever is ahead in my lane
+    c.blocker = null;
+    const gap = blockedAhead(c, 11, c.bypassT > 0 ? c.bypassOf : null);
+    if (gap < Infinity) desired = Math.min(desired, Math.max(0, (gap - 4.2) * 1.6));
+    // traffic lights + yielding at the stop line
+    if (ai.state === 'drive' && remain < 14) {
+      if (!ai.nd) ai.nd = chooseTurn(c, I);
+      const light = lightState(I.ix, I.iz, axisOf(ai.d), ctx.time ?? 0);
+      const committed = remain < 1.2 && c.speed > 4;   // too close to stop safely
+      let stop = false;
+      if (light !== 'green' && !committed) stop = true;
+      if (!stop && remain < 3 && !exitClear(I, ai.nd)) stop = true;
+      if (!stop && remain < 3 && isLeft(ai.d, ai.nd) && oncomingNear(c, I)) stop = true;
+      if (stop) desired = Math.min(desired, Math.max(0, (remain - 0.3) * 1.4));
     }
+    // stuck behind something that isn't going anywhere: pass it using the other lane
+    const b = c.blocker;
+    if (b && !b.isPed && (b.speed ?? 0) < 0.5 && b.mode !== 'ai' && c.speed < 0.5) {
+      c.waitT = (c.waitT ?? 0) + dt;
+      if (c.waitT > 2.5 && ai.state === 'drive') { c.bypassT = 3.2; c.bypassOf = b; c.waitT = 0; }
+    } else c.waitT = 0;
+  } else if (ai.state === 'drive' && remain < 1 && lightState(I.ix, I.iz, axisOf(ai.d), ctx.time ?? 0) !== 'green') {
+    desired = 0;
   }
-  const acc = desired > c.speed ? 6 : 14;
+  // long stalls far from the player get cleaned up by the spawner
+  if (c.speed < 0.2) c.stallT = (c.stallT ?? 0) + dt; else c.stallT = 0;
+
+  const acc = desired > c.speed ? 5 : 12;
   c.speed += Math.sign(desired - c.speed) * Math.min(Math.abs(desired - c.speed), acc * dt);
   const step = c.speed * dt;
+  if (c.bypassT > 0) c.bypassT -= dt;
   if (step <= 0) return;
 
   if (ai.state === 'drive') {
-    const I = ai.I ?? (ai.I = nextIntersection(c));
-    const [ox, oz] = laneOff(ai.d);
-    const [dx, dz] = DIRS[ai.d];
-    const A = [I.x - dx * APPROACH + ox, I.z - dz * APPROACH + oz];
-    // stay exactly on the lane line
-    if (dx) c.z = A[1]; else c.x = A[0];
-    const remain = (A[0] - c.x) * dx + (A[1] - c.z) * dz;
+    // stay on the lane line (shifted into the other lane while passing)
+    const shift = c.bypassT > 0 ? Math.min(1, c.bypassT, 3.2 - c.bypassT) * 2 * LANE : 0;
+    const lx = A[0] - ox / LANE * shift, lz = A[1] - oz / LANE * shift;
+    if (dx) c.z += (lz - c.z) * Math.min(1, dt * 6); else c.x += (lx - c.x) * Math.min(1, dt * 6);
     if (remain > step) {
       c.x += dx * step; c.z += dz * step;
       c.h = dirHeading(ai.d);
       c.steer *= 0.8;
     } else {
       c.x = A[0]; c.z = A[1];
-      const nd = chooseTurn(c, I);
+      const nd = ai.nd ?? chooseTurn(c, I);
       const [nx, nz] = DIRS[nd];
       const [nox, noz] = laneOff(nd);
       const B = [I.x + nx * APPROACH + nox, I.z + nz * APPROACH + noz];
-      // control point: where the two lane lines cross (straight: the midpoint)
       let C;
       if (nd === ai.d) C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-      else if (nd === (ai.d + 2) % 4) C = [I.x + dx * 2, I.z + dz * 2];
+      else if (nd === (ai.d + 2) % 4) C = [I.x + dx * 3, I.z + dz * 3];
       else C = dx ? [B[0], A[1]] : [A[0], B[1]];
       const len = Math.hypot(C[0] - A[0], C[1] - A[1]) + Math.hypot(B[0] - C[0], B[1] - C[1]);
       Object.assign(ai, { state: 'turn', A, B, C, t: 0, len: len * 0.9, nd });
@@ -178,7 +240,7 @@ function driveAI(c, dt, sim, ctx) {
       c.h = nh;
     }
     c.x = p[0]; c.z = p[1];
-    if (ai.t >= 1) { ai.d = ai.nd; ai.state = 'drive'; ai.I = null; }
+    if (ai.t >= 1) { ai.d = ai.nd; ai.state = 'drive'; ai.I = null; ai.nd = null; }
   }
   c.wheel += step * 2.4;
 }

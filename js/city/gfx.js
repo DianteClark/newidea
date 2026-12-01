@@ -161,3 +161,27 @@ export function placeSun(x, z) {
   sun.target.position.set(x, 0, z);
   sun.target.updateMatrixWorld();
 }
+
+// ---------------------------------------------------------------- traffic light lamps (3 draw calls)
+const lampGeo = new THREE.SphereGeometry(0.2, 10, 8);
+const lampColors = { red: 0xff3030, amber: 0xffb020, green: 0x30ff70 };
+const lamps = {};
+for (const [k, col] of Object.entries(lampColors)) {
+  lamps[k] = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: col }), 400);
+  lamps[k].frustumCulled = false;
+  lamps[k].instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(lamps[k]);
+}
+export function drawSignals(chunks, stateFn) {
+  const n = { red: 0, amber: 0, green: 0 };
+  for (const ch of chunks) for (const L of ch.lights ?? []) {
+    const st = stateFn(L);
+    if (n[st] >= 400) continue;
+    // lamp sits on the signal head, nudged toward the crossing
+    const ix = L.ix * CHUNK + 4, iz = L.iz * CHUNK + 4;
+    const dx = ix - L.x, dz = iz - L.z, d = Math.hypot(dx, dz) || 1;
+    _bm.compose(_bv.set(L.x + dx / d * 0.35, 3.35, L.z + dz / d * 0.35), _bq.identity(), _bs.set(1, 1, 1));
+    lamps[st].setMatrixAt(n[st]++, _bm);
+  }
+  for (const k of Object.keys(lamps)) { lamps[k].count = n[k]; lamps[k].instanceMatrix.needsUpdate = true; }
+}
